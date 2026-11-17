@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { RoadmapProvider, useRoadmap } from './context/RoadmapContext';
+import { FocusProvider } from './context/FocusContext';
 import { Header } from './components/common/Header';
 import { Sidebar } from './components/common/Sidebar';
 import { DashboardView } from './components/dashboard/DashboardView';
@@ -71,7 +72,9 @@ const MainLayout: React.FC = () => {
 
 export const App: React.FC = () => (
   <RoadmapProvider>
-    <MainLayout />
+    <FocusProvider>
+      <MainLayout />
+    </FocusProvider>
   </RoadmapProvider>
 );
 

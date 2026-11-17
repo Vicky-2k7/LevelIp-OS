@@ -1,13 +1,16 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useRoadmap } from '../../context/RoadmapContext';
 import { DailyTask, SkillCategory } from '../../types/roadmap';
 import { Badge } from '../common/Badge';
 import { TaskEditorModal } from '../common/TaskEditorModal';
+import { FocusTimerCard } from '../focus/FocusTimerCard';
+import { FocusHistoryPanel } from '../focus/FocusHistoryPanel';
 import {
-  CheckSquare, Play, Pause, RotateCcw, Plus, Trash2,
+  CheckSquare, Plus, Trash2,
   Flame, CheckCircle2, Clock, Edit3, Target
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
+// confetti kept for task completion celebrations
 
 const S = {
   card: { background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', borderRadius: 12 } as React.CSSProperties,
@@ -19,11 +22,6 @@ export const DailyTrackerView: React.FC = () => {
 
   const todayStr = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' })).toISOString().split('T')[0];
   const todayTasks = dailyTasks.filter(t => t.date === todayStr || t.date === profile.currentDate);
-
-  // Pomodoro
-  const [timerSeconds, setTimerSeconds] = useState(25 * 60);
-  const [timerActive, setTimerActive] = useState(false);
-  const [timerMode, setTimerMode] = useState<'work' | 'break'>('work');
 
   // Task form
   const [showForm, setShowForm] = useState(false);
@@ -38,20 +36,6 @@ export const DailyTrackerView: React.FC = () => {
   // Reflection
   const [reflection, setReflection] = useState(() => localStorage.getItem('levelup_daily_reflection') || '');
   const [reflectionSaved, setReflectionSaved] = useState(false);
-
-  useEffect(() => {
-    let interval: ReturnType<typeof setInterval> | null = null;
-    if (timerActive && timerSeconds > 0) {
-      interval = setInterval(() => setTimerSeconds(s => s - 1), 1000);
-    } else if (timerSeconds === 0) {
-      setTimerActive(false);
-      try { confetti({ particleCount: 60, spread: 55, origin: { y: 0.7 } }); } catch {}
-    }
-    return () => { if (interval) clearInterval(interval); };
-  }, [timerActive, timerSeconds]);
-
-  const fmt = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-  const timerPct = timerMode === 'work' ? ((25 * 60 - timerSeconds) / (25 * 60)) * 100 : ((5 * 60 - timerSeconds) / (5 * 60)) * 100;
 
   const handleAddTask = (e: React.FormEvent) => {
     e.preventDefault();
@@ -220,83 +204,10 @@ export const DailyTrackerView: React.FC = () => {
           </div>
         </div>
 
-        {/* Right: Pomodoro timer */}
+        {/* Right: Focus Timer */}
         <div className="space-y-4">
-          <div style={S.card} className="p-4 space-y-4">
-            <div className="flex items-center gap-2">
-              <Clock size={14} style={{ color: 'var(--accent)' }} />
-              <span className="font-semibold text-[13px]" style={{ color: 'var(--text-primary)' }}>Pomodoro Timer</span>
-            </div>
-
-            {/* Timer display */}
-            <div className="text-center py-4">
-              {/* Circular progress */}
-              <div className="relative inline-flex items-center justify-center mb-3">
-                <svg width="100" height="100" style={{ transform: 'rotate(-90deg)' }}>
-                  <circle cx="50" cy="50" r="44" fill="none" stroke="var(--bg-elevated)" strokeWidth="6" />
-                  <circle cx="50" cy="50" r="44" fill="none"
-                    stroke={timerMode === 'work' ? 'var(--accent)' : 'var(--warn)'}
-                    strokeWidth="6"
-                    strokeDasharray={`${2 * Math.PI * 44}`}
-                    strokeDashoffset={`${2 * Math.PI * 44 * (1 - timerPct / 100)}`}
-                    strokeLinecap="round"
-                    style={{ transition: 'stroke-dashoffset 1s linear' }}
-                  />
-                </svg>
-                <div className="absolute text-center">
-                  <div className="font-bold font-mono tabnum" style={{ fontSize: 22, color: 'var(--text-primary)' }}>{fmt(timerSeconds)}</div>
-                  <div className="text-[10px] font-semibold uppercase" style={{ color: timerMode === 'work' ? 'var(--accent)' : 'var(--warn)' }}>
-                    {timerMode}
-                  </div>
-                </div>
-              </div>
-
-              {/* Controls */}
-              <div className="flex items-center justify-center gap-2">
-                <button onClick={() => setTimerActive(a => !a)}
-                  className="btn btn-primary px-4"
-                  style={{ fontSize: 12 }}>
-                  {timerActive ? <><Pause size={13} />Pause</> : <><Play size={13} />Start</>}
-                </button>
-                <button onClick={() => { setTimerActive(false); setTimerMode('work'); setTimerSeconds(25 * 60); }}
-                  className="btn btn-ghost p-2">
-                  <RotateCcw size={13} />
-                </button>
-              </div>
-            </div>
-
-            {/* Mode presets */}
-            <div className="space-y-1">
-              <div className="text-[10px] uppercase font-semibold tracking-wide mb-1" style={{ color: 'var(--text-muted)' }}>Presets</div>
-              {[
-                { label: 'Focus (25m)', mins: 25, mode: 'work' as const },
-                { label: 'Short break (5m)', mins: 5, mode: 'break' as const },
-                { label: 'Long break (15m)', mins: 15, mode: 'break' as const },
-              ].map(p => (
-                <button key={p.label} onClick={() => { setTimerActive(false); setTimerMode(p.mode); setTimerSeconds(p.mins * 60); }}
-                  className="w-full text-left px-3 py-2 rounded text-[11px] font-medium transition-colors"
-                  style={{ background: 'var(--bg-elevated)', color: 'var(--text-secondary)', border: '1px solid var(--border-subtle)' }}>
-                  {p.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Quick stats */}
-          <div style={S.card} className="p-4 space-y-3">
-            <div className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--text-muted)' }}>Today's Stats</div>
-            {[
-              { label: 'Completed', value: `${completedCount} tasks`, color: 'var(--accent)' },
-              { label: 'Remaining', value: `${todayTasks.length - completedCount} tasks`, color: 'var(--warn)' },
-              { label: 'Total planned', value: `${totalMins} mins`, color: 'var(--text-secondary)' },
-              { label: 'Study streak', value: `${streakDays} days`, color: 'var(--warn)' },
-            ].map(s => (
-              <div key={s.label} className="flex items-center justify-between">
-                <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{s.label}</span>
-                <span className="text-[12px] font-semibold tabnum" style={{ color: s.color }}>{s.value}</span>
-              </div>
-            ))}
-          </div>
+          <FocusTimerCard />
+          <FocusHistoryPanel />
         </div>
       </div>
 

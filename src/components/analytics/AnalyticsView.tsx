@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { useRoadmap } from '../../context/RoadmapContext';
+import { useFocus } from '../../context/FocusContext';
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
   PieChart, Pie, Cell,
@@ -79,6 +80,170 @@ const StatRow: React.FC<{ label: string; value: string | number; color?: string 
     <span className="text-[12px] font-semibold font-mono tabnum" style={{ color: color || 'var(--text-primary)' }}>{value}</span>
   </div>
 );
+
+// ─── Focus Analytics Section ──────────────────────────────────────────────────
+
+const SUBJECT_COLORS: Record<string, string> = {
+  python: '#3b82f6',
+  cpp: '#f59e0b',
+  dsa: '#10b981',
+  academics: '#8b5cf6',
+  'sql-dbms': '#06b6d4',
+  os: '#ef4444',
+  cn: '#f97316',
+  projects: '#6366f1',
+  research: '#ec4899',
+  other: '#78716c',
+};
+
+const FocusAnalyticsSection: React.FC = () => {
+  const { sessions, todayStats, weekStats, streak, settings } = useFocus();
+
+  // Last 14 days data
+  const last14Days = useMemo(() => {
+    const days: string[] = [];
+    for (let i = 13; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      days.push(d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }));
+    }
+    return days;
+  }, []);
+
+  const dailyFocusData = useMemo(() =>
+    last14Days.map(dateStr => {
+      const daySessions = sessions.filter(
+        s => s.date === dateStr && s.sessionType === 'work' && s.status === 'completed'
+      );
+      const totalSecs = daySessions.reduce((acc, s) => acc + s.actualDuration, 0);
+      const hours = +(totalSecs / 3600).toFixed(2);
+      const label = new Date(dateStr).toLocaleDateString('en-IN', {
+        weekday: 'short', day: 'numeric', timeZone: 'Asia/Kolkata',
+      });
+      return { date: dateStr, label, hours };
+    }),
+  [sessions, last14Days]);
+
+  const subjectData = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const s of sessions.filter(s => s.sessionType === 'work' && s.status === 'completed')) {
+      const key = s.subject;
+      map.set(key, (map.get(key) ?? 0) + s.actualDuration);
+    }
+    return Array.from(map.entries()).map(([name, secs]) => ({
+      name,
+      value: +(secs / 3600).toFixed(2),
+      color: SUBJECT_COLORS[name] ?? '#78716c',
+    })).sort((a, b) => b.value - a.value);
+  }, [sessions]);
+
+  const completedSessions = sessions.filter(s => s.sessionType === 'work' && s.status === 'completed').length;
+  const totalFocusedHours = +(sessions.filter(s => s.sessionType === 'work' && s.status === 'completed')
+    .reduce((acc, s) => acc + s.actualDuration, 0) / 3600).toFixed(1);
+  const avgSessionMins = completedSessions > 0
+    ? +(sessions.filter(s => s.sessionType === 'work' && s.status === 'completed')
+        .reduce((acc, s) => acc + s.actualDuration, 0) / completedSessions / 60).toFixed(0)
+    : 0;
+  const daysTargetMet = last14Days.filter(dateStr => {
+    const daySecs = sessions
+      .filter(s => s.date === dateStr && s.sessionType === 'work' && s.status === 'completed')
+      .reduce((acc, s) => acc + s.actualDuration, 0);
+    return daySecs >= settings.dailyFocusTargetSecs;
+  }).length;
+
+  if (sessions.length === 0) {
+    return (
+      <div style={cardStyle}>
+        <SectionHeader
+          icon={<BarChart3 size={15} style={{ color: 'var(--accent)' }} />}
+          title="Focus &amp; Study Time Analytics"
+          subtitle="Timer-based session data"
+        />
+        <div className="text-center py-8" style={{ color: 'var(--text-muted)' }}>
+          <BarChart3 size={28} style={{ margin: '0 auto 8px', opacity: 0.3 }} />
+          <p className="text-[12px]">No focus sessions recorded yet.</p>
+          <p className="text-[11px] mt-1">Start using the Focus Timer in Daily Tracker to see analytics here.</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div style={cardStyle}>
+      <SectionHeader
+        icon={<BarChart3 size={15} style={{ color: 'var(--accent)' }} />}
+        title="Focus &amp; Study Time Analytics"
+        subtitle="Based on your Pomodoro sessions"
+        badge={`${completedSessions} sessions`}
+        badgeColor="var(--accent)"
+      />
+
+      {/* Stats grid */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        {[
+          { label: 'Total Sessions', value: completedSessions, color: 'var(--accent)' },
+          { label: 'Total Hours', value: `${totalFocusedHours}h`, color: 'var(--blue)' },
+          { label: 'Avg Session', value: `${avgSessionMins}m`, color: 'var(--text-primary)' },
+          { label: 'Current Streak', value: `${streak.currentStreak}d`, color: 'var(--warn)' },
+          { label: 'Longest Streak', value: `${streak.longestStreak}d`, color: '#f59e0b' },
+          { label: 'Target Days (14d)', value: daysTargetMet, color: streak.currentStreak > 0 ? 'var(--accent)' : 'var(--text-muted)' },
+        ].map(s => (
+          <div key={s.label} className="rounded-lg p-3 text-center" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
+            <div className="font-bold font-mono tabnum" style={{ fontSize: 18, color: s.color }}>{s.value}</div>
+            <div className="text-[9px] mt-0.5 leading-tight" style={{ color: 'var(--text-secondary)' }}>{s.label}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* Daily focus bar chart */}
+      <div>
+        <div className="text-[10px] mb-2" style={{ color: 'var(--text-muted)' }}>Daily focused hours (last 14 days)</div>
+        <div className="h-36 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={dailyFocusData} margin={{ top: 4, right: 4, left: -28, bottom: 0 }}>
+              <XAxis dataKey="label" tick={{ fill: 'var(--text-secondary)', fontSize: 9 }} interval={1} />
+              <YAxis tick={{ fill: 'var(--text-muted)', fontSize: 10 }} domain={[0, 8]} unit="h" />
+              <Tooltip contentStyle={tooltipStyle} formatter={(v: unknown) => [`${v}h`, 'Focused']} />
+              <Bar dataKey="hours" fill="var(--accent)" radius={[3, 3, 0, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </div>
+
+      {/* Subject distribution */}
+      {subjectData.length > 0 && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <div className="text-[10px] mb-2" style={{ color: 'var(--text-muted)' }}>Subject distribution (hours)</div>
+            <div className="h-36 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie data={subjectData} cx="50%" cy="50%" innerRadius={35} outerRadius={60} paddingAngle={3} dataKey="value">
+                    {subjectData.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={entry.color} />
+                    ))}
+                  </Pie>
+                  <Tooltip contentStyle={tooltipStyle} formatter={(v: unknown) => [`${v}h`, 'Hours']} />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+          <div className="flex flex-col justify-center space-y-1.5">
+            {subjectData.slice(0, 7).map(d => (
+              <div key={d.name} className="flex items-center justify-between">
+                <span className="flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                  <span className="w-2 h-2 rounded-full inline-block flex-shrink-0" style={{ background: d.color }} />
+                  {d.name}
+                </span>
+                <span className="text-[11px] font-mono tabnum" style={{ color: 'var(--text-primary)' }}>{d.value}h</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
 
 // ─── Analytics A: Habit Consistency ───────────────────────────────────────────
 
@@ -625,6 +790,7 @@ export const AnalyticsView: React.FC = () => {
 
       {/* Grid: 2-column on wide screens */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+        <FocusAnalyticsSection />
         <HabitConsistencyPanel />
         <TaskExecutionPanel />
         <PhaseCompletionPanel />

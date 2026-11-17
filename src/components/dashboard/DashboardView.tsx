@@ -5,6 +5,7 @@ import { HeroFocus } from './HeroFocus';
 import { ReadinessGauge } from './ReadinessGauge';
 import { UpcomingDeadlines } from './UpcomingDeadlines';
 import { QuestionAnswerGrid } from './QuestionAnswerGrid';
+import { FocusDashboardCard } from '../focus/FocusDashboardCard';
 
 export const DashboardView: React.FC = () => {
   return (
@@ -14,6 +15,9 @@ export const DashboardView: React.FC = () => {
 
       {/* TIME IS CAPITAL — always visible at top */}
       <TimeCapitalCard />
+
+      {/* Focus tracking card */}
+      <FocusDashboardCard />
 
       {/* Primary focus card — full width */}
       <HeroFocus />

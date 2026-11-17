@@ -1,0 +1,637 @@
+import React, { useMemo } from 'react';
+import { useRoadmap } from '../../context/RoadmapContext';
+import {
+  BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
+  PieChart, Pie, Cell,
+  LineChart, Line, CartesianGrid,
+} from 'recharts';
+import { BarChart3, Flame, CheckSquare, Layers, TrendingUp } from 'lucide-react';
+import { ProgressBar } from '../common/ProgressBar';
+
+// ─── Utility ──────────────────────────────────────────────────────────────────
+
+const getISTDateStr = () =>
+  new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+
+const getLast30Days = (): string[] => {
+  const days: string[] = [];
+  for (let i = 29; i >= 0; i--) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    days.push(d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }));
+  }
+  return days;
+};
+
+const getLast7Days = (): string[] => getLast30Days().slice(-7);
+
+// ─── Shared styles ────────────────────────────────────────────────────────────
+
+const cardStyle: React.CSSProperties = {
+  background: 'var(--bg-card)',
+  border: '1px solid var(--border-subtle)',
+  borderRadius: 10,
+  padding: 18,
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 14,
+};
+
+const tooltipStyle: React.CSSProperties = {
+  backgroundColor: 'var(--bg-elevated)',
+  borderColor: 'var(--border)',
+  borderRadius: 8,
+  fontSize: 11,
+  color: 'var(--text-primary)',
+};
+
+const SectionHeader: React.FC<{
+  icon: React.ReactNode;
+  title: string;
+  subtitle?: string;
+  badge?: string;
+  badgeColor?: string;
+}> = ({ icon, title, subtitle, badge, badgeColor }) => (
+  <div className="flex items-start justify-between gap-3">
+    <div className="flex items-center gap-2">
+      {icon}
+      <div>
+        <div className="font-bold" style={{ fontSize: 14, color: 'var(--text-primary)' }}>{title}</div>
+        {subtitle && (
+          <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{subtitle}</div>
+        )}
+      </div>
+    </div>
+    {badge && (
+      <span
+        className="text-[10px] font-semibold font-mono px-2 py-0.5 rounded flex-shrink-0"
+        style={{ background: 'var(--bg-elevated)', color: badgeColor || 'var(--text-muted)', border: '1px solid var(--border-subtle)' }}
+      >
+        {badge}
+      </span>
+    )}
+  </div>
+);
+
+const StatRow: React.FC<{ label: string; value: string | number; color?: string }> = ({ label, value, color }) => (
+  <div className="flex items-center justify-between py-1" style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+    <span className="text-[12px]" style={{ color: 'var(--text-secondary)' }}>{label}</span>
+    <span className="text-[12px] font-semibold font-mono tabnum" style={{ color: color || 'var(--text-primary)' }}>{value}</span>
+  </div>
+);
+
+// ─── Analytics A: Habit Consistency ───────────────────────────────────────────
+
+const HabitConsistencyPanel: React.FC = () => {
+  const { habits } = useRoadmap();
+  const today = getISTDateStr();
+  const last7 = getLast7Days();
+  const last30 = getLast30Days();
+
+  const activeHabits = habits.filter(h => h.isActive);
+
+  const isCompleted = (h: typeof habits[0], date: string) =>
+    h.logs.some(l => l.date === date && l.completed);
+
+  const todayCompleted = activeHabits.filter(h => isCompleted(h, today)).length;
+  const todayMissed = activeHabits.length - todayCompleted;
+  const todayPct = activeHabits.length > 0 ? Math.round((todayCompleted / activeHabits.length) * 100) : 0;
+
+  // Weekly consistency: days where ≥1 habit was completed / 7
+  const weeklyDaysWithAny = last7.filter(d =>
+    activeHabits.some(h => isCompleted(h, d))
+  ).length;
+  const weeklyPct = Math.round((weeklyDaysWithAny / 7) * 100);
+
+  // Monthly consistency
+  const monthlyDaysWithAny = last30.filter(d =>
+    activeHabits.some(h => isCompleted(h, d))
+  ).length;
+  const monthlyPct = Math.round((monthlyDaysWithAny / 30) * 100);
+
+  // Best streak from habits
+  const bestStreak = activeHabits.reduce((best, h) => Math.max(best, h.longestStreak), 0);
+  const currentStreak = activeHabits.reduce((best, h) => Math.max(best, h.streak), 0);
+
+  // Weekly chart: completion per day
+  const weeklyChartData = last7.map(d => {
+    const done = activeHabits.filter(h => isCompleted(h, d)).length;
+    return {
+      day: new Date(d + 'T00:00').toLocaleDateString('en-US', { weekday: 'short' }),
+      done,
+      total: activeHabits.length,
+      pct: activeHabits.length > 0 ? Math.round((done / activeHabits.length) * 100) : 0,
+    };
+  });
+
+  // 30-day heatmap: compact grid
+  const heatData = last30.map(d => {
+    const done = activeHabits.filter(h => isCompleted(h, d)).length;
+    const pct = activeHabits.length > 0 ? done / activeHabits.length : 0;
+    return { d, pct };
+  });
+
+  return (
+    <div style={cardStyle}>
+      <SectionHeader
+        icon={<Flame size={15} style={{ color: '#f59e0b' }} />}
+        title="Daily Habit Consistency"
+        subtitle="Based on your active habits"
+        badge={`${activeHabits.length} habits`}
+      />
+
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        {[
+          { label: "Today's %", value: `${todayPct}%`, sub: `${todayCompleted}/${activeHabits.length}`, color: todayPct >= 80 ? 'var(--accent)' : todayPct >= 50 ? 'var(--warn)' : '#ef4444' },
+          { label: 'Weekly', value: `${weeklyPct}%`, sub: `${weeklyDaysWithAny}/7 days`, color: 'var(--info)' },
+          { label: 'Monthly', value: `${monthlyPct}%`, sub: `${monthlyDaysWithAny}/30 days`, color: 'var(--accent)' },
+          { label: 'Best Streak', value: `${bestStreak}d`, sub: `Current: ${currentStreak}d`, color: '#f59e0b' },
+        ].map(s => (
+          <div key={s.label} className="rounded-lg p-3 text-center" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
+            <div className="font-bold font-mono tabnum" style={{ fontSize: 20, color: s.color }}>{s.value}</div>
+            <div className="text-[10px] font-medium mt-0.5" style={{ color: 'var(--text-secondary)' }}>{s.label}</div>
+            <div className="text-[9px]" style={{ color: 'var(--text-muted)' }}>{s.sub}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* Weekly bar chart */}
+      {activeHabits.length > 0 ? (
+        <>
+          <div className="h-32 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={weeklyChartData} margin={{ top: 4, right: 4, left: -28, bottom: 0 }}>
+                <XAxis dataKey="day" tick={{ fill: 'var(--text-secondary)', fontSize: 10 }} />
+                <YAxis tick={{ fill: 'var(--text-muted)', fontSize: 10 }} domain={[0, activeHabits.length]} />
+                <Tooltip contentStyle={tooltipStyle} formatter={(v: any) => [`${v} completed`, 'Habits']} />
+                <Bar dataKey="done" fill="#f59e0b" radius={[3, 3, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+
+          {/* 30-day heatmap */}
+          <div>
+            <div className="text-[10px] mb-1.5" style={{ color: 'var(--text-muted)' }}>30-day consistency heatmap</div>
+            <div className="flex flex-wrap gap-1">
+              {heatData.map(({ d, pct }) => {
+                const opacity = pct === 0 ? 0.1 : 0.2 + pct * 0.8;
+                return (
+                  <div
+                    key={d}
+                    title={`${d}: ${Math.round(pct * 100)}%`}
+                    style={{
+                      width: 14, height: 14, borderRadius: 2,
+                      background: pct === 0 ? 'var(--bg-elevated)' : `rgba(245,158,11,${opacity})`,
+                      border: '1px solid var(--border-subtle)',
+                    }}
+                  />
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Per-habit breakdown */}
+          <div className="space-y-2">
+            {activeHabits.slice(0, 5).map(h => {
+              const done7 = last7.filter(d => isCompleted(h, d)).length;
+              const pct = Math.round((done7 / 7) * 100);
+              return (
+                <div key={h.id}>
+                  <div className="flex items-center justify-between mb-0.5">
+                    <span className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                      {h.icon} {h.name}
+                    </span>
+                    <span className="text-[11px] font-mono tabnum" style={{ color: 'var(--text-primary)' }}>
+                      {done7}/7 days
+                    </span>
+                  </div>
+                  <ProgressBar value={pct} variant={pct >= 80 ? 'accent' : pct >= 50 ? 'warn' : 'danger'} height={3} />
+                </div>
+              );
+            })}
+          </div>
+        </>
+      ) : (
+        <div className="text-center py-8" style={{ color: 'var(--text-muted)' }}>
+          <Flame size={28} style={{ margin: '0 auto 8px', opacity: 0.3 }} />
+          <p className="text-[12px]">No habits tracked yet.</p>
+          <p className="text-[11px] mt-1">Add habits in the Habits section to see analytics here.</p>
+        </div>
+      )}
+    </div>
+  );
+};
+
+// ─── Analytics B: Daily Task Execution ────────────────────────────────────────
+
+const TaskExecutionPanel: React.FC = () => {
+  const { dailyTasks } = useRoadmap();
+  const today = getISTDateStr();
+  const last7 = getLast7Days();
+  const last30 = getLast30Days();
+
+  // Filter out deleted (cancelled/skipped) tasks from "failed" count
+  const activeTasks = (date: string) =>
+    dailyTasks.filter(t => t.date === date && t.status !== 'cancelled' && t.status !== 'skipped');
+
+  const todayTasks = activeTasks(today);
+  const todayDone = todayTasks.filter(t => t.completed).length;
+  const todayIncomplete = todayTasks.length - todayDone;
+  const todayPct = todayTasks.length > 0 ? Math.round((todayDone / todayTasks.length) * 100) : 0;
+
+  // Weekly trend
+  const weeklyData = last7.map(d => {
+    const tasks = activeTasks(d);
+    const done = tasks.filter(t => t.completed).length;
+    const pct = tasks.length > 0 ? Math.round((done / tasks.length) * 100) : 0;
+    return {
+      day: new Date(d + 'T00:00').toLocaleDateString('en-US', { weekday: 'short' }),
+      date: d,
+      done,
+      planned: tasks.length,
+      pct,
+    };
+  });
+
+  // Days with 100% completion in last 30
+  const perfectDays = last30.filter(d => {
+    const tasks = activeTasks(d);
+    return tasks.length > 0 && tasks.every(t => t.completed);
+  }).length;
+
+  // Average daily completion
+  const daysWithTasks = last30.filter(d => activeTasks(d).length > 0);
+  const avgPct = daysWithTasks.length > 0
+    ? Math.round(daysWithTasks.reduce((acc, d) => {
+        const tasks = activeTasks(d);
+        return acc + (tasks.filter(t => t.completed).length / tasks.length) * 100;
+      }, 0) / daysWithTasks.length)
+    : 0;
+
+  // Carried forward (incomplete from previous days)
+  const carriedForward = dailyTasks.filter(t => {
+    return !t.completed && t.date < today && t.status !== 'cancelled' && t.status !== 'skipped';
+  }).length;
+
+  return (
+    <div style={cardStyle}>
+      <SectionHeader
+        icon={<CheckSquare size={15} style={{ color: 'var(--accent)' }} />}
+        title="Daily Task Execution"
+        subtitle="Completion = completed planned tasks ÷ total planned tasks × 100"
+        badge={`${todayPct}% today`}
+        badgeColor={todayPct >= 80 ? 'var(--accent)' : todayPct >= 50 ? 'var(--warn)' : '#ef4444'}
+      />
+
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        {[
+          { label: "Today Planned", value: todayTasks.length, sub: `${todayDone} done`, color: 'var(--text-primary)' },
+          { label: "Incomplete", value: todayIncomplete, sub: 'today', color: todayIncomplete > 0 ? 'var(--warn)' : 'var(--accent)' },
+          { label: "Carried Fwd", value: carriedForward, sub: 'from past days', color: carriedForward > 0 ? '#f97316' : 'var(--text-muted)' },
+          { label: "Perfect Days", value: `${perfectDays}`, sub: 'last 30 days', color: 'var(--accent)' },
+        ].map(s => (
+          <div key={s.label} className="rounded-lg p-3 text-center" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
+            <div className="font-bold font-mono tabnum" style={{ fontSize: 20, color: s.color }}>{s.value}</div>
+            <div className="text-[10px] font-medium mt-0.5" style={{ color: 'var(--text-secondary)' }}>{s.label}</div>
+            <div className="text-[9px]" style={{ color: 'var(--text-muted)' }}>{s.sub}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* 7-day trend line chart */}
+      <div>
+        <div className="text-[10px] mb-2" style={{ color: 'var(--text-muted)' }}>7-day completion % trend</div>
+        <div className="h-28 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={weeklyData} margin={{ top: 4, right: 8, left: -28, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
+              <XAxis dataKey="day" tick={{ fill: 'var(--text-secondary)', fontSize: 10 }} />
+              <YAxis tick={{ fill: 'var(--text-muted)', fontSize: 10 }} domain={[0, 100]} unit="%" />
+              <Tooltip contentStyle={tooltipStyle} formatter={(v: any) => [`${v}%`, 'Completion']} />
+              <Line type="monotone" dataKey="pct" stroke="var(--accent)" strokeWidth={2} dot={{ r: 3, fill: 'var(--accent)' }} />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+      </div>
+
+      <div className="space-y-1">
+        <StatRow label="Average daily completion (30d)" value={`${avgPct}%`} color={avgPct >= 70 ? 'var(--accent)' : 'var(--warn)'} />
+        <StatRow label="Days with tasks this month" value={daysWithTasks.length} />
+        <StatRow label="Tasks planned today" value={`${todayDone} / ${todayTasks.length}`} />
+      </div>
+    </div>
+  );
+};
+
+// ─── Analytics C: Phase Completion ────────────────────────────────────────────
+
+const PhaseCompletionPanel: React.FC = () => {
+  const { careerTracks } = useRoadmap();
+
+  // Build phase-level data from careerTracks
+  // We group "placement core" tracks into phases
+  const trackPhases = careerTracks
+    .filter(t => !t.isOptional) // exclude AI/ML optional
+    .map(track => {
+      const milestones = track.milestones;
+      const total = milestones.length;
+      const completed = milestones.filter(m => m.status === 'completed').length;
+      const ongoing = milestones.filter(m => m.status === 'ongoing').length;
+      // Weighted completion: each milestone's actual progress
+      const weightedPct = total > 0
+        ? Math.round(milestones.reduce((acc, m) => acc + m.progress, 0) / total)
+        : 0;
+
+      let phaseStatus: string;
+      if (completed === total && total > 0) phaseStatus = 'Completed';
+      else if (ongoing > 0 || milestones.some(m => m.progress > 0)) phaseStatus = 'In Progress';
+      else phaseStatus = 'Not Started';
+
+      // Check for delayed: any milestone whose targetDate < today and not completed
+      const today = getISTDateStr();
+      const hasDelayed = milestones.some(
+        m => m.targetDate < today && m.status !== 'completed'
+      );
+      if (hasDelayed && phaseStatus === 'In Progress') phaseStatus = 'Delayed';
+
+      return {
+        id: track.id,
+        name: track.name,
+        shortName: track.shortName,
+        color: track.color,
+        total,
+        completed,
+        ongoing,
+        weightedPct,
+        phaseStatus,
+        milestones,
+      };
+    });
+
+  const overallPct = trackPhases.length > 0
+    ? Math.round(trackPhases.reduce((acc, t) => acc + t.weightedPct, 0) / trackPhases.length)
+    : 0;
+
+  const statusColor = (s: string) => {
+    if (s === 'Completed') return 'var(--accent)';
+    if (s === 'In Progress') return 'var(--info)';
+    if (s === 'Delayed') return '#ef4444';
+    return 'var(--text-muted)';
+  };
+
+  return (
+    <div style={cardStyle}>
+      <SectionHeader
+        icon={<Layers size={15} style={{ color: 'var(--info)' }} />}
+        title="Phase Completion"
+        subtitle="Progress calculated from actual milestone completion, not elapsed time"
+        badge={`${overallPct}% overall`}
+        badgeColor="var(--info)"
+      />
+
+      <div className="space-y-4">
+        {trackPhases.map(phase => (
+          <div key={phase.id} className="rounded-lg p-3" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center gap-2">
+                <div className="w-2 h-2 rounded-full" style={{ background: phase.color }} />
+                <span className="text-[12px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  {phase.shortName}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span
+                  className="text-[9px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded"
+                  style={{ background: `${statusColor(phase.phaseStatus)}18`, color: statusColor(phase.phaseStatus) }}
+                >
+                  {phase.phaseStatus}
+                </span>
+                <span className="text-[12px] font-bold font-mono tabnum" style={{ color: phase.color }}>
+                  {phase.weightedPct}%
+                </span>
+              </div>
+            </div>
+
+            <ProgressBar value={phase.weightedPct} height={4} />
+
+            <div className="flex items-center gap-4 mt-2">
+              <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                {phase.completed}/{phase.total} milestones
+              </span>
+              {phase.ongoing > 0 && (
+                <span className="text-[10px]" style={{ color: 'var(--info)' }}>
+                  {phase.ongoing} in progress
+                </span>
+              )}
+            </div>
+
+            {/* Milestone mini-list */}
+            <div className="mt-2 space-y-1">
+              {phase.milestones.slice(0, 4).map(m => (
+                <div key={m.id} className="flex items-center gap-2">
+                  <div
+                    className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+                    style={{
+                      background: m.status === 'completed' ? 'var(--accent)'
+                        : m.status === 'ongoing' ? 'var(--info)'
+                        : 'var(--border)',
+                    }}
+                  />
+                  <span className="text-[10px] truncate" style={{ color: 'var(--text-secondary)' }}>
+                    {m.title}
+                  </span>
+                  <span className="text-[10px] font-mono ml-auto flex-shrink-0" style={{ color: 'var(--text-muted)' }}>
+                    {m.targetMonth}
+                  </span>
+                </div>
+              ))}
+              {phase.milestones.length > 4 && (
+                <div className="text-[9px]" style={{ color: 'var(--text-disabled)' }}>
+                  +{phase.milestones.length - 4} more milestones
+                </div>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+// ─── Analytics D: Overall Summary ─────────────────────────────────────────────
+
+const OverallSummaryPanel: React.FC = () => {
+  const { careerTracks, habits, dailyTasks, dsaProblems, projects } = useRoadmap();
+  const today = getISTDateStr();
+
+  // Career roadmap overall
+  const coreTracks = careerTracks.filter(t => !t.isOptional);
+  const overallMilestones = coreTracks.flatMap(t => t.milestones);
+  const completedMilestones = overallMilestones.filter(m => m.status === 'completed').length;
+  const roadmapPct = overallMilestones.length > 0
+    ? Math.round(overallMilestones.reduce((acc, m) => acc + m.progress, 0) / overallMilestones.length)
+    : 0;
+
+  // Placement readiness (critical path only)
+  const criticalMilestones = overallMilestones.filter(m => m.isCriticalPath);
+  const placementPct = criticalMilestones.length > 0
+    ? Math.round(criticalMilestones.reduce((acc, m) => acc + m.progress, 0) / criticalMilestones.length)
+    : 0;
+
+  // Active habits today
+  const activeHabits = habits.filter(h => h.isActive);
+  const todayHabitsDone = activeHabits.filter(h =>
+    h.logs.some(l => l.date === today && l.completed)
+  ).length;
+  const habitPct = activeHabits.length > 0 ? Math.round((todayHabitsDone / activeHabits.length) * 100) : 0;
+
+  // Task execution today
+  const todayTasks = dailyTasks.filter(t => t.date === today && t.status !== 'cancelled' && t.status !== 'skipped');
+  const taskPct = todayTasks.length > 0 ? Math.round((todayTasks.filter(t => t.completed).length / todayTasks.length) * 100) : 0;
+
+  // Overdue milestones
+  const overdue = overallMilestones.filter(m => m.targetDate < today && m.status !== 'completed').length;
+
+  // On-time milestones (completed before or on target date)
+  const onTime = overallMilestones.filter(m =>
+    m.status === 'completed' && m.actualCompletionDate && m.actualCompletionDate <= m.targetDate
+  ).length;
+
+  const gaugeData = [
+    { name: 'Career Roadmap', value: roadmapPct, color: 'var(--accent)' },
+    { name: 'Placement Ready', value: placementPct, color: 'var(--info)' },
+    { name: "Today's Habits", value: habitPct, color: '#f59e0b' },
+    { name: "Today's Tasks", value: taskPct, color: '#8b5cf6' },
+  ];
+
+  return (
+    <div style={cardStyle}>
+      <SectionHeader
+        icon={<TrendingUp size={15} style={{ color: '#8b5cf6' }} />}
+        title="Overall Execution Summary"
+        subtitle="Career roadmap progress · Placement readiness · Daily execution"
+      />
+
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        {gaugeData.map(g => (
+          <div key={g.name} className="rounded-lg p-3 text-center" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
+            <div className="font-bold font-mono tabnum" style={{ fontSize: 22, color: g.color }}>{g.value}%</div>
+            <div className="text-[10px] mt-0.5 leading-tight" style={{ color: 'var(--text-secondary)' }}>{g.name}</div>
+          </div>
+        ))}
+      </div>
+
+      <div className="space-y-1">
+        <StatRow label="Milestones completed" value={`${completedMilestones} / ${overallMilestones.length}`} color="var(--accent)" />
+        <StatRow label="Overdue milestones" value={overdue} color={overdue > 0 ? '#ef4444' : 'var(--accent)'} />
+        <StatRow label="Completed on time" value={onTime} color="var(--accent)" />
+        <StatRow label="DSA problems solved" value={dsaProblems.filter(p => p.status === 'solved').length} />
+        <StatRow label="Projects completed" value={projects.filter(p => p.status === 'completed').length} />
+      </div>
+
+      {/* Important note about separation */}
+      <div className="rounded p-2.5" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
+        <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+          <strong style={{ color: 'var(--text-secondary)' }}>Note:</strong> "Career Roadmap" tracks all core curriculum progress (Tracks A–C). "Placement Ready" tracks only critical-path milestones required for placement readiness. These are intentionally separate. AI/ML optional track is excluded from both.
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ─── Curriculum Category Pie (preserved) ──────────────────────────────────────
+
+const CurriculumCategoryPie: React.FC = () => {
+  const { careerTracks } = useRoadmap();
+  const coreTracks = careerTracks.filter(t => !t.isOptional);
+  const optionalTracks = careerTracks.filter(t => t.isOptional);
+
+  const coreCount = coreTracks.flatMap(t => t.milestones).length;
+  const optionalCount = optionalTracks.flatMap(t => t.milestones).length;
+
+  const data = [
+    { name: 'Core Programming & DSA', value: coreTracks[0]?.milestones.length || 0, color: '#3b82f6' },
+    { name: 'CS Fundamentals', value: coreTracks[1]?.milestones.length || 0, color: '#10b981' },
+    { name: 'Engineering Tools', value: coreTracks[2]?.milestones.length || 0, color: '#8b5cf6' },
+    { name: 'Optional AI/ML', value: optionalCount, color: '#ec4899' },
+  ].filter(d => d.value > 0);
+
+  return (
+    <div style={cardStyle}>
+      <SectionHeader
+        icon={<BarChart3 size={15} style={{ color: 'var(--accent)' }} />}
+        title="Curriculum Distribution"
+        subtitle={`${coreCount} core + ${optionalCount} optional milestones`}
+      />
+      <div className="h-44 w-full">
+        <ResponsiveContainer width="100%" height="100%">
+          <PieChart>
+            <Pie data={data} cx="50%" cy="50%" innerRadius={45} outerRadius={70} paddingAngle={4} dataKey="value">
+              {data.map((entry, index) => (
+                <Cell key={`cell-${index}`} fill={entry.color} />
+              ))}
+            </Pie>
+            <Tooltip contentStyle={tooltipStyle} />
+          </PieChart>
+        </ResponsiveContainer>
+      </div>
+      <div className="flex flex-wrap gap-3 justify-center">
+        {data.map((d, i) => (
+          <span key={i} className="flex items-center gap-1.5 text-[10px] font-medium" style={{ color: d.color }}>
+            <span className="w-2 h-2 rounded-full inline-block" style={{ background: d.color }} />
+            {d.name} ({d.value})
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+// ─── Main Analytics View ───────────────────────────────────────────────────────
+
+export const AnalyticsView: React.FC = () => {
+  const { placementReadinessScore } = useRoadmap();
+
+  return (
+    <div className="space-y-5 w-full pb-16">
+      {/* Header */}
+      <div className="rounded-lg p-4" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2.5 mb-1">
+              <BarChart3 size={16} style={{ color: 'var(--accent)' }} />
+              <h2 className="font-bold" style={{ color: 'var(--text-primary)', fontSize: 20 }}>
+                Career Analytics
+              </h2>
+            </div>
+            <p style={{ color: 'var(--text-secondary)', fontSize: 12, maxWidth: 500, lineHeight: 1.6 }}>
+              All charts derive from your actual habits logs, completed tasks, and milestone progress — no fabricated data.
+            </p>
+          </div>
+          <div
+            className="flex items-center gap-3 rounded-lg px-4 py-2.5 flex-shrink-0"
+            style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border)' }}
+          >
+            <TrendingUp size={14} style={{ color: 'var(--accent)' }} />
+            <div>
+              <span className="font-mono text-[9px] font-semibold uppercase block" style={{ color: 'var(--text-muted)' }}>Placement Index</span>
+              <span className="font-bold font-mono" style={{ color: 'var(--text-primary)', fontSize: 15 }}>
+                {placementReadinessScore}% Ready
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Grid: 2-column on wide screens */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+        <HabitConsistencyPanel />
+        <TaskExecutionPanel />
+        <PhaseCompletionPanel />
+        <OverallSummaryPanel />
+        {/* Only 2 of the original 4 charts kept */}
+        <CurriculumCategoryPie />
+      </div>
+    </div>
+  );
+};

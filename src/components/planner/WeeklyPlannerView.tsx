@@ -1,0 +1,230 @@
+import React, { useState } from 'react';
+import { useRoadmap } from '../../context/RoadmapContext';
+import { DailyTask } from '../../types/roadmap';
+import { TaskEditorModal } from '../common/TaskEditorModal';
+import { CalendarRange, ChevronLeft, ChevronRight, Plus, CheckCircle2, Clock, ShieldAlert, Edit3, Trash2, Target } from 'lucide-react';
+
+const getWeekDates = (offset: number) => {
+  const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+  const dow = now.getDay();
+  const monday = new Date(now);
+  monday.setDate(now.getDate() - (dow === 0 ? 6 : dow - 1) + offset * 7);
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(monday);
+    d.setDate(monday.getDate() + i);
+    return {
+      dateStr: d.toISOString().split('T')[0],
+      dayName: d.toLocaleDateString('en-US', { weekday: 'short' }),
+      dayNum: d.getDate(),
+      monthShort: d.toLocaleDateString('en-US', { month: 'short' }),
+    };
+  });
+};
+
+const S = {
+  card: { background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', borderRadius: 12 } as React.CSSProperties,
+};
+
+export const WeeklyPlannerView: React.FC = () => {
+  const { currentActiveMonth, profile, toggleMonthMilestone, dailyTasks, toggleDailyTask, addDailyTask, deleteDailyTask, setDailyTasks } = useRoadmap();
+
+  const [weekOffset, setWeekOffset] = useState(0);
+  const [quickAddDate, setQuickAddDate] = useState<string | null>(null);
+  const [quickAddTitle, setQuickAddTitle] = useState('');
+  const [planModalOpen, setPlanModalOpen] = useState(false);
+  const [weeklyGoals, setWeeklyGoals] = useState(() => localStorage.getItem('levelup_weekly_goals_v1') || '');
+  const [editingTask, setEditingTask] = useState<DailyTask | null>(null);
+  const [editorOpen, setEditorOpen] = useState(false);
+
+  const todayStr = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' })).toISOString().split('T')[0];
+  const weekDates = getWeekDates(weekOffset);
+  const weekLabel = `${weekDates[0].monthShort} ${weekDates[0].dayNum} – ${weekDates[6].monthShort} ${weekDates[6].dayNum}`;
+
+  const handleQuickAdd = (dateStr: string) => {
+    if (!quickAddTitle.trim()) return;
+    addDailyTask({ date: dateStr, title: quickAddTitle.trim(), category: 'must-have', estimatedMinutes: 30, completed: false, isExamTask: false });
+    setQuickAddTitle('');
+    setQuickAddDate(null);
+  };
+
+  return (
+    <div className="space-y-4 pb-8">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="font-bold" style={{ fontSize: 20, color: 'var(--text-primary)' }}>Weekly Planner</h2>
+          <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+            {currentActiveMonth.monthYear} · {profile.academicProtectionActive ? 'Exam Mode Active' : 'Normal Mode'}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          {profile.academicProtectionActive && (
+            <span className="flex items-center gap-1.5 text-[11px] font-medium px-2 py-1 rounded"
+              style={{ background: 'var(--warn-dim)', color: 'var(--warn)', border: '1px solid #F4B74030' }}>
+              <ShieldAlert size={12} /> Exam Mode
+            </span>
+          )}
+          <button onClick={() => setPlanModalOpen(true)} className="btn btn-secondary" style={{ fontSize: 11 }}>
+            <Target size={12} /> Plan My Week
+          </button>
+        </div>
+      </div>
+
+      {/* Week navigation */}
+      <div style={S.card} className="p-3">
+        <div className="flex items-center justify-between mb-3">
+          <button onClick={() => setWeekOffset(o => o - 1)} className="btn btn-ghost p-1.5">
+            <ChevronLeft size={15} />
+          </button>
+          <div className="text-center">
+            <div className="font-semibold text-[13px]" style={{ color: 'var(--text-primary)' }}>{weekLabel}</div>
+            {weekOffset === 0 && <div className="text-[10px]" style={{ color: 'var(--accent)' }}>This week</div>}
+            {weekOffset !== 0 && (
+              <button onClick={() => setWeekOffset(0)} className="text-[10px]" style={{ color: 'var(--accent)' }}>→ Back to now</button>
+            )}
+          </div>
+          <button onClick={() => setWeekOffset(o => o + 1)} className="btn btn-ghost p-1.5">
+            <ChevronRight size={15} />
+          </button>
+        </div>
+
+        {/* 7-day grid */}
+        <div className="grid grid-cols-7 gap-1.5">
+          {weekDates.map(({ dateStr, dayName, dayNum, monthShort }) => {
+            const dayTasks = dailyTasks.filter(t => t.date === dateStr);
+            const done = dayTasks.filter(t => t.completed).length;
+            const isToday = dateStr === todayStr;
+            const isAdding = quickAddDate === dateStr;
+
+            return (
+              <div key={dateStr}
+                className="rounded-md p-2 flex flex-col gap-1.5 min-h-[120px]"
+                style={{
+                  background: isToday ? 'var(--accent-dim)' : 'var(--bg-elevated)',
+                  border: `1px solid ${isToday ? 'var(--border-accent)' : 'var(--border-subtle)'}`,
+                }}>
+                {/* Day header */}
+                <div className="text-center pb-1.5" style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+                  <div className="text-[9px] font-bold uppercase tracking-wide" style={{ color: isToday ? 'var(--accent)' : 'var(--text-muted)' }}>{dayName}</div>
+                  <div className="font-bold tabnum leading-tight" style={{ fontSize: 15, color: isToday ? 'var(--accent)' : 'var(--text-primary)' }}>{dayNum}</div>
+                  <div className="text-[9px]" style={{ color: 'var(--text-disabled)' }}>{monthShort}</div>
+                </div>
+
+                {/* Tasks */}
+                <div className="flex-1 space-y-1 overflow-hidden">
+                  {dayTasks.slice(0, 3).map(task => (
+                    <div key={task.id}
+                      className="flex items-start gap-1 group"
+                      onClick={() => { setEditingTask(task); setEditorOpen(true); }}>
+                      <button
+                        onClick={e => { e.stopPropagation(); toggleDailyTask(task.id); }}
+                        className="mt-0.5 flex-shrink-0"
+                        style={{ color: task.completed ? 'var(--accent)' : 'var(--text-disabled)' }}>
+                        <CheckCircle2 size={11} />
+                      </button>
+                      <span className="text-[10px] leading-tight truncate cursor-pointer"
+                        style={{ color: task.completed ? 'var(--text-muted)' : 'var(--text-secondary)', textDecoration: task.completed ? 'line-through' : 'none' }}>
+                        {task.title}
+                      </span>
+                    </div>
+                  ))}
+                  {dayTasks.length > 3 && (
+                    <div className="text-[9px]" style={{ color: 'var(--text-muted)' }}>+{dayTasks.length - 3} more</div>
+                  )}
+                </div>
+
+                {/* Add task */}
+                {isAdding ? (
+                  <div className="space-y-1">
+                    <input autoFocus value={quickAddTitle} onChange={e => setQuickAddTitle(e.target.value)}
+                      onKeyDown={e => { if (e.key === 'Enter') handleQuickAdd(dateStr); if (e.key === 'Escape') setQuickAddDate(null); }}
+                      placeholder="Task…" className="w-full text-[10px] px-1.5 py-1 rounded outline-none"
+                      style={{ background: 'var(--bg-input)', border: '1px solid var(--accent)', color: 'var(--text-primary)' }} />
+                    <div className="flex gap-1">
+                      <button onClick={() => handleQuickAdd(dateStr)}
+                        className="flex-1 text-[9px] py-0.5 rounded font-semibold"
+                        style={{ background: 'var(--accent)', color: '#0B0F14' }}>Add</button>
+                      <button onClick={() => setQuickAddDate(null)}
+                        className="flex-1 text-[9px] py-0.5 rounded"
+                        style={{ background: 'var(--bg-card)', color: 'var(--text-muted)', border: '1px solid var(--border)' }}>✕</button>
+                    </div>
+                  </div>
+                ) : (
+                  <button onClick={() => { setQuickAddDate(dateStr); setQuickAddTitle(''); }}
+                    className="w-full text-[10px] py-1 rounded transition-colors flex items-center justify-center gap-1"
+                    style={{ color: 'var(--text-disabled)', border: '1px dashed var(--border-subtle)' }}>
+                    <Plus size={10} />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Monthly milestones */}
+      <div>
+        <h3 className="font-semibold text-[13px] mb-2" style={{ color: 'var(--text-primary)' }}>
+          Month Milestones — {currentActiveMonth.monthYear}
+        </h3>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {currentActiveMonth.weeklyMilestones.map((wm, idx) => (
+            <div key={idx}
+              onClick={() => toggleMonthMilestone(currentActiveMonth.id, idx, 0)}
+              className="rounded-lg p-3 cursor-pointer transition-all"
+              style={{
+                background: wm.completed ? 'var(--accent-dim)' : 'var(--bg-card)',
+                border: `1px solid ${wm.completed ? 'var(--border-accent)' : 'var(--border-subtle)'}`,
+              }}>
+              <div className="flex items-center justify-between mb-1.5">
+                <span className="text-[10px] font-mono font-bold" style={{ color: 'var(--text-muted)' }}>Week {wm.week}</span>
+                <span className="text-[10px] font-semibold" style={{ color: wm.completed ? 'var(--accent)' : 'var(--text-disabled)' }}>
+                  {wm.completed ? '✓ Done' : 'Pending'}
+                </span>
+              </div>
+              <h4 className="font-medium leading-snug mb-2" style={{ fontSize: 12, color: 'var(--text-primary)' }}>{wm.title}</h4>
+              <ul className="space-y-1">
+                {wm.tasks.map((t, ti) => (
+                  <li key={ti} className="flex items-start gap-1.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    <span style={{ color: 'var(--accent)', marginTop: 2 }}>•</span>
+                    <span>{t}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Plan My Week modal */}
+      {planModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)' }}>
+          <div className="rounded-xl p-5 w-full max-w-md space-y-3" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border)' }}>
+            <div className="flex items-center justify-between">
+              <h3 className="font-semibold text-[14px]" style={{ color: 'var(--text-primary)' }}>Plan My Week</h3>
+              <button onClick={() => setPlanModalOpen(false)} className="btn btn-ghost p-1">✕</button>
+            </div>
+            <p className="text-[12px]" style={{ color: 'var(--text-muted)' }}>Write your weekly focus, goals, and intentions.</p>
+            <textarea value={weeklyGoals} onChange={e => setWeeklyGoals(e.target.value)} rows={6}
+              placeholder="This week I want to…"
+              className="input resize-none" style={{ lineHeight: 1.6 }} />
+            <div className="flex gap-2 justify-end">
+              <button onClick={() => setPlanModalOpen(false)} className="btn btn-ghost">Cancel</button>
+              <button onClick={() => { localStorage.setItem('levelup_weekly_goals_v1', weeklyGoals); setPlanModalOpen(false); }}
+                className="btn btn-primary">Save Goals</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Task editor */}
+      <TaskEditorModal
+        task={editingTask}
+        open={editorOpen}
+        onClose={() => setEditorOpen(false)}
+        onSave={updated => setDailyTasks(prev => prev.map(t => t.id === updated.id ? updated : t))}
+        onDelete={id => { deleteDailyTask(id); setEditorOpen(false); }}
+      />
+    </div>
+  );
+};

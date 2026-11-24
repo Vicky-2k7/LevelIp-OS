@@ -65,8 +65,8 @@ export const AcademicProtectionBanner: React.FC = () => {
     <div
       className="rounded-lg p-3 flex items-center gap-3"
       style={{
-        background: 'var(--warn-dim)',
-        border: '1px solid #F4B74040',
+        background: 'var(--amber-dim)',
+        border: '1px solid var(--amber)',
       }}
     >
       <ShieldAlert size={16} style={{ color: 'var(--warn)', flexShrink: 0 }} />

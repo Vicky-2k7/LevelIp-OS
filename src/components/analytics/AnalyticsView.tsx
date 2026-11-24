@@ -28,11 +28,8 @@ const getLast7Days = (): string[] => getLast30Days().slice(-7);
 
 // ─── Shared styles ────────────────────────────────────────────────────────────
 
+// cardStyle kept for Recharts wrappers that need flex/gap; visual shell now uses jarvis-card
 const cardStyle: React.CSSProperties = {
-  background: 'var(--bg-card)',
-  border: '1px solid var(--border-subtle)',
-  borderRadius: 10,
-  padding: 18,
   display: 'flex',
   flexDirection: 'column',
   gap: 14,
@@ -84,16 +81,16 @@ const StatRow: React.FC<{ label: string; value: string | number; color?: string 
 // ─── Focus Analytics Section ──────────────────────────────────────────────────
 
 const SUBJECT_COLORS: Record<string, string> = {
-  python: '#3b82f6',
-  cpp: '#f59e0b',
-  dsa: '#10b981',
-  academics: '#8b5cf6',
-  'sql-dbms': '#06b6d4',
-  os: '#ef4444',
-  cn: '#f97316',
-  projects: '#6366f1',
-  research: '#ec4899',
-  other: '#78716c',
+  python:    'var(--blue)',
+  cpp:       'var(--amber)',
+  dsa:       'var(--teal)',
+  academics: 'var(--violet)',
+  'sql-dbms':'var(--cyan)',
+  os:        'var(--red)',
+  cn:        'var(--warn)',
+  projects:  'var(--violet)',
+  research:  'var(--pink)',
+  other:     'var(--text-disabled)',
 };
 
 const FocusAnalyticsSection: React.FC = () => {
@@ -133,7 +130,7 @@ const FocusAnalyticsSection: React.FC = () => {
     return Array.from(map.entries()).map(([name, secs]) => ({
       name,
       value: +(secs / 3600).toFixed(2),
-      color: SUBJECT_COLORS[name] ?? '#78716c',
+      color: SUBJECT_COLORS[name] ?? 'var(--text-disabled)',
     })).sort((a, b) => b.value - a.value);
   }, [sessions]);
 
@@ -153,7 +150,7 @@ const FocusAnalyticsSection: React.FC = () => {
 
   if (sessions.length === 0) {
     return (
-      <div style={cardStyle}>
+      <div className="jarvis-card p-4" style={cardStyle}>
         <SectionHeader
           icon={<BarChart3 size={15} style={{ color: 'var(--accent)' }} />}
           title="Focus &amp; Study Time Analytics"
@@ -169,7 +166,7 @@ const FocusAnalyticsSection: React.FC = () => {
   }
 
   return (
-    <div style={cardStyle}>
+    <div className="jarvis-card p-4" style={cardStyle}>
       <SectionHeader
         icon={<BarChart3 size={15} style={{ color: 'var(--accent)' }} />}
         title="Focus &amp; Study Time Analytics"
@@ -185,12 +182,12 @@ const FocusAnalyticsSection: React.FC = () => {
           { label: 'Total Hours', value: `${totalFocusedHours}h`, color: 'var(--blue)' },
           { label: 'Avg Session', value: `${avgSessionMins}m`, color: 'var(--text-primary)' },
           { label: 'Current Streak', value: `${streak.currentStreak}d`, color: 'var(--warn)' },
-          { label: 'Longest Streak', value: `${streak.longestStreak}d`, color: '#f59e0b' },
+          { label: 'Longest Streak', value: `${streak.longestStreak}d`, color: 'var(--amber)' },
           { label: 'Target Days (14d)', value: daysTargetMet, color: streak.currentStreak > 0 ? 'var(--accent)' : 'var(--text-muted)' },
         ].map(s => (
           <div key={s.label} className="rounded-lg p-3 text-center" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
-            <div className="font-bold font-mono tabnum" style={{ fontSize: 18, color: s.color }}>{s.value}</div>
-            <div className="text-[9px] mt-0.5 leading-tight" style={{ color: 'var(--text-secondary)' }}>{s.label}</div>
+            <div className="jarvis-stat-value" style={{ color: s.color }}>{s.value}</div>
+            <div className="jarvis-stat-unit mt-0.5 leading-tight">{s.label}</div>
           </div>
         ))}
       </div>
@@ -297,9 +294,9 @@ const HabitConsistencyPanel: React.FC = () => {
   });
 
   return (
-    <div style={cardStyle}>
+    <div className="jarvis-card p-4" style={cardStyle}>
       <SectionHeader
-        icon={<Flame size={15} style={{ color: '#f59e0b' }} />}
+        icon={<Flame size={15} style={{ color: 'var(--amber)' }} />}
         title="Daily Habit Consistency"
         subtitle="Based on your active habits"
         badge={`${activeHabits.length} habits`}
@@ -307,14 +304,14 @@ const HabitConsistencyPanel: React.FC = () => {
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
-          { label: "Today's %", value: `${todayPct}%`, sub: `${todayCompleted}/${activeHabits.length}`, color: todayPct >= 80 ? 'var(--accent)' : todayPct >= 50 ? 'var(--warn)' : '#ef4444' },
+          { label: "Today's %", value: `${todayPct}%`, sub: `${todayCompleted}/${activeHabits.length}`, color: todayPct >= 80 ? 'var(--accent)' : todayPct >= 50 ? 'var(--warn)' : 'var(--red)' },
           { label: 'Weekly', value: `${weeklyPct}%`, sub: `${weeklyDaysWithAny}/7 days`, color: 'var(--info)' },
           { label: 'Monthly', value: `${monthlyPct}%`, sub: `${monthlyDaysWithAny}/30 days`, color: 'var(--accent)' },
-          { label: 'Best Streak', value: `${bestStreak}d`, sub: `Current: ${currentStreak}d`, color: '#f59e0b' },
+          { label: 'Best Streak', value: `${bestStreak}d`, sub: `Current: ${currentStreak}d`, color: 'var(--amber)' },
         ].map(s => (
           <div key={s.label} className="rounded-lg p-3 text-center" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
-            <div className="font-bold font-mono tabnum" style={{ fontSize: 20, color: s.color }}>{s.value}</div>
-            <div className="text-[10px] font-medium mt-0.5" style={{ color: 'var(--text-secondary)' }}>{s.label}</div>
+            <div className="jarvis-stat-value" style={{ color: s.color }}>{s.value}</div>
+            <div className="jarvis-stat-unit font-medium mt-0.5">{s.label}</div>
             <div className="text-[9px]" style={{ color: 'var(--text-muted)' }}>{s.sub}</div>
           </div>
         ))}
@@ -329,7 +326,7 @@ const HabitConsistencyPanel: React.FC = () => {
                 <XAxis dataKey="day" tick={{ fill: 'var(--text-secondary)', fontSize: 10 }} />
                 <YAxis tick={{ fill: 'var(--text-muted)', fontSize: 10 }} domain={[0, activeHabits.length]} />
                 <Tooltip contentStyle={tooltipStyle} formatter={(v: any) => [`${v} completed`, 'Habits']} />
-                <Bar dataKey="done" fill="#f59e0b" radius={[3, 3, 0, 0]} />
+                <Bar dataKey="done" fill="var(--amber)" radius={[3, 3, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -439,25 +436,25 @@ const TaskExecutionPanel: React.FC = () => {
   }).length;
 
   return (
-    <div style={cardStyle}>
+    <div className="jarvis-card p-4" style={cardStyle}>
       <SectionHeader
         icon={<CheckSquare size={15} style={{ color: 'var(--accent)' }} />}
         title="Daily Task Execution"
         subtitle="Completion = completed planned tasks ÷ total planned tasks × 100"
         badge={`${todayPct}% today`}
-        badgeColor={todayPct >= 80 ? 'var(--accent)' : todayPct >= 50 ? 'var(--warn)' : '#ef4444'}
+        badgeColor={todayPct >= 80 ? 'var(--accent)' : todayPct >= 50 ? 'var(--warn)' : 'var(--red)'}
       />
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
           { label: "Today Planned", value: todayTasks.length, sub: `${todayDone} done`, color: 'var(--text-primary)' },
           { label: "Incomplete", value: todayIncomplete, sub: 'today', color: todayIncomplete > 0 ? 'var(--warn)' : 'var(--accent)' },
-          { label: "Carried Fwd", value: carriedForward, sub: 'from past days', color: carriedForward > 0 ? '#f97316' : 'var(--text-muted)' },
+          { label: "Carried Fwd", value: carriedForward, sub: 'from past days', color: carriedForward > 0 ? 'var(--warn)' : 'var(--text-muted)' },
           { label: "Perfect Days", value: `${perfectDays}`, sub: 'last 30 days', color: 'var(--accent)' },
         ].map(s => (
           <div key={s.label} className="rounded-lg p-3 text-center" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
-            <div className="font-bold font-mono tabnum" style={{ fontSize: 20, color: s.color }}>{s.value}</div>
-            <div className="text-[10px] font-medium mt-0.5" style={{ color: 'var(--text-secondary)' }}>{s.label}</div>
+            <div className="jarvis-stat-value" style={{ color: s.color }}>{s.value}</div>
+            <div className="jarvis-stat-unit font-medium mt-0.5">{s.label}</div>
             <div className="text-[9px]" style={{ color: 'var(--text-muted)' }}>{s.sub}</div>
           </div>
         ))}
@@ -540,12 +537,12 @@ const PhaseCompletionPanel: React.FC = () => {
   const statusColor = (s: string) => {
     if (s === 'Completed') return 'var(--accent)';
     if (s === 'In Progress') return 'var(--info)';
-    if (s === 'Delayed') return '#ef4444';
+    if (s === 'Delayed') return 'var(--red)';
     return 'var(--text-muted)';
   };
 
   return (
-    <div style={cardStyle}>
+    <div className="jarvis-card p-4" style={cardStyle}>
       <SectionHeader
         icon={<Layers size={15} style={{ color: 'var(--info)' }} />}
         title="Phase Completion"
@@ -665,14 +662,14 @@ const OverallSummaryPanel: React.FC = () => {
   const gaugeData = [
     { name: 'Career Roadmap', value: roadmapPct, color: 'var(--accent)' },
     { name: 'Placement Ready', value: placementPct, color: 'var(--info)' },
-    { name: "Today's Habits", value: habitPct, color: '#f59e0b' },
-    { name: "Today's Tasks", value: taskPct, color: '#8b5cf6' },
+    { name: "Today's Habits", value: habitPct, color: 'var(--amber)' },
+    { name: "Today's Tasks", value: taskPct, color: 'var(--violet)' },
   ];
 
   return (
-    <div style={cardStyle}>
+    <div className="jarvis-card p-4" style={cardStyle}>
       <SectionHeader
-        icon={<TrendingUp size={15} style={{ color: '#8b5cf6' }} />}
+        icon={<TrendingUp size={15} style={{ color: 'var(--violet)' }} />}
         title="Overall Execution Summary"
         subtitle="Career roadmap progress · Placement readiness · Daily execution"
       />
@@ -680,15 +677,15 @@ const OverallSummaryPanel: React.FC = () => {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {gaugeData.map(g => (
           <div key={g.name} className="rounded-lg p-3 text-center" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
-            <div className="font-bold font-mono tabnum" style={{ fontSize: 22, color: g.color }}>{g.value}%</div>
-            <div className="text-[10px] mt-0.5 leading-tight" style={{ color: 'var(--text-secondary)' }}>{g.name}</div>
+            <div className="jarvis-stat-value" style={{ color: g.color }}>{g.value}%</div>
+            <div className="jarvis-stat-unit mt-0.5 leading-tight">{g.name}</div>
           </div>
         ))}
       </div>
 
       <div className="space-y-1">
         <StatRow label="Milestones completed" value={`${completedMilestones} / ${overallMilestones.length}`} color="var(--accent)" />
-        <StatRow label="Overdue milestones" value={overdue} color={overdue > 0 ? '#ef4444' : 'var(--accent)'} />
+        <StatRow label="Overdue milestones" value={overdue} color={overdue > 0 ? 'var(--red)' : 'var(--accent)'} />
         <StatRow label="Completed on time" value={onTime} color="var(--accent)" />
         <StatRow label="DSA problems solved" value={dsaProblems.filter(p => p.status === 'solved').length} />
         <StatRow label="Projects completed" value={projects.filter(p => p.status === 'completed').length} />
@@ -715,14 +712,14 @@ const CurriculumCategoryPie: React.FC = () => {
   const optionalCount = optionalTracks.flatMap(t => t.milestones).length;
 
   const data = [
-    { name: 'Core Programming & DSA', value: coreTracks[0]?.milestones.length || 0, color: '#3b82f6' },
-    { name: 'CS Fundamentals', value: coreTracks[1]?.milestones.length || 0, color: '#10b981' },
-    { name: 'Engineering Tools', value: coreTracks[2]?.milestones.length || 0, color: '#8b5cf6' },
-    { name: 'Optional AI/ML', value: optionalCount, color: '#ec4899' },
+    { name: 'Core Programming & DSA', value: coreTracks[0]?.milestones.length || 0, color: 'var(--blue)' },
+    { name: 'CS Fundamentals', value: coreTracks[1]?.milestones.length || 0, color: 'var(--teal)' },
+    { name: 'Engineering Tools', value: coreTracks[2]?.milestones.length || 0, color: 'var(--violet)' },
+    { name: 'Optional AI/ML', value: optionalCount, color: 'var(--pink)' },
   ].filter(d => d.value > 0);
 
   return (
-    <div style={cardStyle}>
+    <div className="jarvis-card p-4" style={cardStyle}>
       <SectionHeader
         icon={<BarChart3 size={15} style={{ color: 'var(--accent)' }} />}
         title="Curriculum Distribution"
@@ -760,12 +757,12 @@ export const AnalyticsView: React.FC = () => {
   return (
     <div className="space-y-5 w-full pb-16">
       {/* Header */}
-      <div className="rounded-lg p-4" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
+      <div className="jarvis-card p-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2.5 mb-1">
               <BarChart3 size={16} style={{ color: 'var(--accent)' }} />
-              <h2 className="font-bold" style={{ color: 'var(--text-primary)', fontSize: 20 }}>
+              <h2 className="section-heading">
                 Career Analytics
               </h2>
             </div>
@@ -779,8 +776,8 @@ export const AnalyticsView: React.FC = () => {
           >
             <TrendingUp size={14} style={{ color: 'var(--accent)' }} />
             <div>
-              <span className="font-mono text-[9px] font-semibold uppercase block" style={{ color: 'var(--text-muted)' }}>Placement Index</span>
-              <span className="font-bold font-mono" style={{ color: 'var(--text-primary)', fontSize: 15 }}>
+              <span className="jarvis-stat-unit block">Placement Index</span>
+              <span className="jarvis-stat-value" style={{ fontSize: 15 }}>
                 {placementReadinessScore}% Ready
               </span>
             </div>

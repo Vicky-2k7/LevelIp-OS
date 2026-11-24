@@ -51,11 +51,8 @@ export const HeroFocus: React.FC = () => {
 
   return (
     <div
-      className="rounded-lg p-4"
-      style={{
-        background: 'var(--bg-card)',
-        border: '1px solid var(--border-subtle)',
-      }}
+      className="jarvis-card-accent p-4"
+      style={{ position: 'relative', overflow: 'hidden' }}
     >
       <div className="flex flex-col lg:flex-row gap-4">
         {/* Left: focus info */}
@@ -81,7 +78,7 @@ export const HeroFocus: React.FC = () => {
 
           {/* Heading */}
           <div>
-            <div className="text-[10px] uppercase tracking-wider font-semibold mb-0.5" style={{ color: 'var(--text-muted)' }}>
+            <div className="section-heading mb-0.5">
               {isProtected ? 'Exam Period' : 'Primary Focus'}
             </div>
             <h2 className="font-bold leading-tight" style={{ fontSize: 20, color: 'var(--text-primary)' }}>

@@ -40,6 +40,12 @@ export const WeeklyPlannerView: React.FC = () => {
   const weekDates = getWeekDates(weekOffset);
   const weekLabel = `${weekDates[0].monthShort} ${weekDates[0].dayNum} – ${weekDates[6].monthShort} ${weekDates[6].dayNum}`;
 
+  const catColor: Record<string, string> = {
+    'must-have': 'var(--cyan)',
+    'academic': 'var(--amber)',
+    'optional': 'var(--violet)',
+  };
+
   const handleQuickAdd = (dateStr: string) => {
     if (!quickAddTitle.trim()) return;
     addDailyTask({ date: dateStr, title: quickAddTitle.trim(), category: 'must-have', estimatedMinutes: 30, completed: false, isExamTask: false });
@@ -52,7 +58,10 @@ export const WeeklyPlannerView: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 className="font-bold" style={{ fontSize: 20, color: 'var(--text-primary)' }}>Weekly Planner</h2>
+          <div className="flex items-center gap-2 mb-0.5">
+            <div className="jarvis-active-dot" />
+            <h2 className="font-bold" style={{ fontSize: 20, color: 'var(--text-primary)', fontFamily: "'Space Grotesk', sans-serif" }}>Weekly Planner</h2>
+          </div>
           <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
             {currentActiveMonth.monthYear} · {profile.academicProtectionActive ? 'Exam Mode Active' : 'Normal Mode'}
           </p>
@@ -69,6 +78,38 @@ export const WeeklyPlannerView: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* Weekly Stats Bar */}
+      {(() => {
+        const weekTasks = dailyTasks.filter(t => weekDates.some(d => d.dateStr === t.date));
+        const totalTasks = weekTasks.length;
+        const completedTasks = weekTasks.filter(t => t.completed).length;
+        const pendingTasks = totalTasks - completedTasks;
+        const completionPct = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
+        return (
+          <div className="jarvis-card p-3 flex flex-wrap items-center gap-4">
+            <div>
+              <div className="text-[10px] uppercase tracking-wide mb-0.5" style={{ color: 'var(--text-muted)' }}>Total</div>
+              <div className="font-mono font-bold text-[18px]" style={{ color: 'var(--text-primary)' }}>{totalTasks}</div>
+            </div>
+            <div>
+              <div className="text-[10px] uppercase tracking-wide mb-0.5" style={{ color: 'var(--text-muted)' }}>Completed</div>
+              <div className="font-mono font-bold text-[18px]" style={{ color: 'var(--teal)' }}>{completedTasks}</div>
+            </div>
+            <div>
+              <div className="text-[10px] uppercase tracking-wide mb-0.5" style={{ color: 'var(--text-muted)' }}>Pending</div>
+              <div className="font-mono font-bold text-[18px]" style={{ color: 'var(--amber)' }}>{pendingTasks}</div>
+            </div>
+            <div>
+              <div className="text-[10px] uppercase tracking-wide mb-0.5" style={{ color: 'var(--text-muted)' }}>Done %</div>
+              <div className="font-mono font-bold text-[18px]" style={{ color: 'var(--cyan)' }}>{completionPct}%</div>
+            </div>
+            <div className="w-full progress-bar-track">
+              <div className="progress-bar-fill" style={{ width: `${completionPct}%`, background: 'var(--cyan)' }} />
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Week navigation */}
       <div style={S.card} className="p-3">
@@ -108,6 +149,12 @@ export const WeeklyPlannerView: React.FC = () => {
                   <div className="text-[9px] font-bold uppercase tracking-wide" style={{ color: isToday ? 'var(--accent)' : 'var(--text-muted)' }}>{dayName}</div>
                   <div className="font-bold tabnum leading-tight" style={{ fontSize: 15, color: isToday ? 'var(--accent)' : 'var(--text-primary)' }}>{dayNum}</div>
                   <div className="text-[9px]" style={{ color: 'var(--text-disabled)' }}>{monthShort}</div>
+                  {dayTasks.length > 0 && (
+                    <div className="text-[9px] font-mono font-semibold mt-0.5"
+                      style={{ color: done === dayTasks.length && dayTasks.length > 0 ? 'var(--teal)' : 'var(--text-disabled)' }}>
+                      {done}/{dayTasks.length}
+                    </div>
+                  )}
                 </div>
 
                 {/* Tasks */}
@@ -122,6 +169,8 @@ export const WeeklyPlannerView: React.FC = () => {
                         style={{ color: task.completed ? 'var(--accent)' : 'var(--text-disabled)' }}>
                         <CheckCircle2 size={11} />
                       </button>
+                      <span className="w-1.5 h-1.5 rounded-full flex-shrink-0 mt-1"
+                        style={{ background: catColor[task.category] || 'var(--text-muted)' }} />
                       <span className="text-[10px] leading-tight truncate cursor-pointer"
                         style={{ color: task.completed ? 'var(--text-muted)' : 'var(--text-secondary)', textDecoration: task.completed ? 'line-through' : 'none' }}>
                         {task.title}

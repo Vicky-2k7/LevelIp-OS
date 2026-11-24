@@ -24,10 +24,7 @@ export const ReadinessGauge: React.FC = () => {
   const gaugeColor = placementReadinessScore < 30 ? 'danger' : placementReadinessScore < 60 ? 'warn' : 'accent';
 
   return (
-    <div
-      className="rounded-lg p-4 flex flex-col gap-3"
-      style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}
-    >
+    <div className="jarvis-card p-5 flex flex-col gap-3">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
@@ -35,6 +32,7 @@ export const ReadinessGauge: React.FC = () => {
           <span className="font-semibold text-[13px]" style={{ color: 'var(--text-primary)' }}>
             Placement Readiness
           </span>
+          {placementReadinessScore > 50 && <div className="jarvis-active-dot" />}
         </div>
         <button
           onClick={() => setCurrentView('placement')}

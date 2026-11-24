@@ -125,7 +125,7 @@ export const QuestionAnswerGrid: React.FC = () => {
   return (
     <div>
       <div className="flex items-center justify-between mb-3">
-        <h3 className="font-semibold text-[13px]" style={{ color: 'var(--text-primary)' }}>Strategic Insights</h3>
+        <h3 className="section-heading">Strategic Insights</h3>
         <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>9 active cards</span>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
@@ -134,8 +134,7 @@ export const QuestionAnswerGrid: React.FC = () => {
           return (
             <div
               key={card.id}
-              className="rounded-lg p-3.5 flex flex-col justify-between hover:border-opacity-80 transition-all"
-              style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}
+              className="jarvis-card p-3 flex flex-col justify-between transition-all"
             >
               <div className="space-y-2">
                 {/* Label row */}

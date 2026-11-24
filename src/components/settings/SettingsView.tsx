@@ -66,21 +66,21 @@ export const SettingsView: React.FC = () => {
   ] as const;
 
   const S = {
-    card: { background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', borderRadius: 12, padding: 20 } as React.CSSProperties,
+    card: {} as React.CSSProperties,
   };
 
   return (
     <div className="space-y-4 pb-8 max-w-2xl">
       <div>
-        <h2 className="font-bold" style={{ fontSize: 20, color: 'var(--text-primary)' }}>Settings</h2>
+        <h2 className="section-heading">Settings</h2>
         <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>Manage your profile, preferences, and data</p>
       </div>
 
       {/* Theme */}
-      <div style={S.card}>
-        <div className="flex items-center gap-2 mb-3">
+      <div className="jarvis-card p-4 space-y-3">
+        <div className="flex items-center gap-2">
           <Sun size={14} style={{ color: 'var(--accent)' }} />
-          <span className="font-semibold text-[13px]" style={{ color: 'var(--text-primary)' }}>Appearance</span>
+          <span className="section-heading">Appearance</span>
         </div>
         <div className="flex gap-2">
           {THEMES.map(({ id, label, icon: Icon }) => (
@@ -99,10 +99,10 @@ export const SettingsView: React.FC = () => {
       </div>
 
       {/* Profile form */}
-      <form onSubmit={handleSave} style={S.card} className="space-y-4">
+      <form onSubmit={handleSave} className="jarvis-card p-4 space-y-4">
         <div className="flex items-center gap-2 mb-1">
           <User size={14} style={{ color: 'var(--accent)' }} />
-          <span className="font-semibold text-[13px]" style={{ color: 'var(--text-primary)' }}>Profile Settings</span>
+          <span className="section-heading">Profile Settings</span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

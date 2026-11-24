@@ -25,10 +25,7 @@ export const UpcomingDeadlines: React.FC = () => {
   const daysToPlacement = Math.max(0, Math.ceil((placementDateMs - today.getTime()) / 86400000));
 
   return (
-    <div
-      className="rounded-lg p-4 flex flex-col gap-3"
-      style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}
-    >
+    <div className="jarvis-card p-4 flex flex-col gap-3">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
@@ -78,42 +75,50 @@ export const UpcomingDeadlines: React.FC = () => {
           const evtDate = new Date(evt.date + 'T00:00:00');
           const daysAway = Math.ceil((evtDate.getTime() - today.getTime()) / 86400000);
           const isExam = evt.type === 'exam';
+          const isOverdue = daysAway < 0;
           const isUrgent = daysAway <= 7;
+
+          const itemBg = isOverdue ? 'var(--red-dim)' : isExam ? 'var(--warn-dim)' : 'var(--bg-elevated)';
+          const itemBorder = isOverdue ? 'var(--red)' : isExam ? 'var(--warn)' : 'var(--border-subtle)';
+          const dateColor = isOverdue ? 'var(--red)' : isExam ? 'var(--warn)' : 'var(--text-primary)';
+          const labelColor = isOverdue ? 'var(--red)' : isExam ? 'var(--warn)' : 'var(--text-muted)';
 
           return (
             <div
               key={evt.id}
               onClick={() => setCurrentView('calendar')}
-              className="flex items-center gap-3 rounded p-2 cursor-pointer transition-colors"
+              className="jarvis-card flex items-center gap-3 p-2 cursor-pointer"
               style={{
-                background: isExam ? 'var(--warn-dim)' : 'var(--bg-elevated)',
-                border: `1px solid ${isExam ? '#F4B74030' : 'var(--border-subtle)'}`,
+                background: itemBg,
+                border: `1px solid ${itemBorder}30`,
               }}
             >
               {/* Date block */}
               <div
                 className="text-center rounded px-1.5 py-1 flex-shrink-0"
                 style={{
-                  background: isExam ? '#F4B74020' : 'var(--bg-card)',
-                  border: `1px solid ${isExam ? '#F4B74030' : 'var(--border-subtle)'}`,
+                  background: isOverdue ? 'var(--red-dim)' : isExam ? '#F4B74020' : 'var(--bg-card)',
+                  border: `1px solid ${itemBorder}30`,
                   minWidth: 40,
                 }}
               >
-                <div className="text-[9px] uppercase font-bold tracking-wide" style={{ color: isExam ? 'var(--warn)' : 'var(--text-muted)' }}>
+                <div className="text-[9px] uppercase font-bold tracking-wide" style={{ color: labelColor }}>
                   {evtDate.toLocaleString('default', { month: 'short' })}
                 </div>
-                <div className="font-bold text-[14px] leading-tight tabnum" style={{ color: isExam ? 'var(--warn)' : 'var(--text-primary)' }}>
+                <div className="font-bold text-[14px] leading-tight tabnum" style={{ color: dateColor }}>
                   {evtDate.getDate()}
                 </div>
               </div>
 
               {/* Title + desc */}
               <div className="flex-1 min-w-0">
-                <div className="text-[12px] font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
+                <div className="text-[12px] font-semibold truncate" style={{ color: isOverdue ? 'var(--red)' : 'var(--text-primary)' }}>
                   {evt.title}
                 </div>
                 <div className="text-[10px] truncate" style={{ color: 'var(--text-muted)' }}>
-                  {isUrgent ? (
+                  {isOverdue ? (
+                    <span style={{ color: 'var(--red)' }}>Overdue</span>
+                  ) : isUrgent ? (
                     <span style={{ color: isExam ? 'var(--warn)' : 'var(--accent)' }}>
                       {daysAway === 0 ? 'Today' : daysAway === 1 ? 'Tomorrow' : `In ${daysAway} days`}
                     </span>

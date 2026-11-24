@@ -30,11 +30,11 @@ const isTodayScheduled = (habit: Habit): boolean => {
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 const CATEGORY_COLOR: Record<Habit['category'], { color: string; bg: string }> = {
-  health:      { color: '#f87171', bg: 'rgba(248,113,113,0.12)' },
-  study:       { color: '#60a5fa', bg: 'rgba(96,165,250,0.12)' },
-  coding:      { color: 'var(--violet)', bg: 'rgba(139,92,246,0.12)' },
-  fitness:     { color: 'var(--warn)', bg: 'rgba(245,158,11,0.12)' },
-  mindfulness: { color: '#2dd4bf', bg: 'rgba(45,212,191,0.12)' },
+  health:      { color: 'var(--red)',    bg: 'var(--red-dim)' },
+  study:       { color: 'var(--blue)',   bg: 'var(--blue-dim)' },
+  coding:      { color: 'var(--violet)', bg: 'var(--violet-dim)' },
+  fitness:     { color: 'var(--amber)',  bg: 'var(--amber-dim)' },
+  mindfulness: { color: 'var(--teal)',   bg: 'var(--teal-dim)' },
 };
 
 // ── Add Habit Form ──────────────────────────────────────────────────────────────

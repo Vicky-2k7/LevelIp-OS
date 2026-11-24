@@ -29,7 +29,7 @@ const platformStyle = (p: DsaProblem['platform']): { color: string } => {
     case 'LeetCode':      return { color: 'var(--warn)' };
     case 'Codeforces':    return { color: 'var(--info)' };
     case 'HackerRank':    return { color: 'var(--accent)' };
-    case 'GeeksForGeeks': return { color: '#2fb36d' };
+    case 'GeeksForGeeks': return { color: 'var(--teal)' };
     default:              return { color: 'var(--text-muted)' };
   }
 };

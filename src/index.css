@@ -340,6 +340,18 @@
     font-weight: 500;
   }
 
+  /* ── Sidebar section label ── */
+  .section-label {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-disabled);
+    padding: 0 8px;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+
   /* ── Active pulse indicator ── */
   .jarvis-active-dot {
     width: 6px; height: 6px;

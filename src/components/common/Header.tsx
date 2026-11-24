@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { useRoadmap } from '../../context/RoadmapContext';
 import { ShieldAlert, Shield, Flame, Award, Menu, Sun, Moon, Monitor } from 'lucide-react';
 
@@ -14,18 +14,39 @@ export const Header: React.FC<HeaderProps> = ({ onMobileMenuToggle }) => {
     placementReadinessScore,
     theme,
     setTheme,
-    darkMode,
-    setDarkMode,
   } = useRoadmap();
+
+  const [clock, setClock] = useState(() =>
+    new Date().toLocaleTimeString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    })
+  );
+
+  useEffect(() => {
+    const t = setInterval(() =>
+      setClock(
+        new Date().toLocaleTimeString('en-IN', {
+          timeZone: 'Asia/Kolkata',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false,
+        })
+      ),
+    1000);
+    return () => clearInterval(t);
+  }, []);
 
   // Cycle theme: dark → light → system → dark
   const cycleTheme = () => {
-    if (theme === 'dark')   { setTheme('light'); }
+    if (theme === 'dark')        { setTheme('light'); }
     else if (theme === 'light')  { setTheme('system'); }
-    else                    { setTheme('dark'); }
+    else                         { setTheme('dark'); }
   };
 
-  const ThemeIcon = theme === 'dark' ? Moon : theme === 'light' ? Sun : Monitor;
+  const ThemeIcon  = theme === 'dark' ? Moon : theme === 'light' ? Sun : Monitor;
   const themeLabel = theme === 'dark' ? 'Dark' : theme === 'light' ? 'Light' : 'System';
 
   return (
@@ -42,14 +63,30 @@ export const Header: React.FC<HeaderProps> = ({ onMobileMenuToggle }) => {
         <Menu size={16} />
       </button>
 
+      {/* Live clock (IST) */}
+      <div
+        className="hidden md:flex items-center gap-1.5 font-mono font-semibold tabnum"
+        style={{ color: 'var(--cyan)', letterSpacing: '0.05em', fontSize: 13 }}
+      >
+        {clock}
+      </div>
+
+      {/* Separator dot */}
+      <span className="hidden md:inline" style={{ color: 'var(--border)', fontSize: 12, margin: '0 2px' }}>•</span>
+
       {/* Current course/position — compact */}
       <div className="flex-1 min-w-0 hidden md:flex items-center gap-2">
-        <span className="text-[11px] font-medium truncate" style={{ color: 'var(--text-muted)' }}>
+        <span className="font-medium truncate" style={{ color: 'var(--text-muted)', fontSize: 11 }}>
           Position:
         </span>
         <span
-          className="text-[11px] font-semibold px-2 py-0.5 rounded font-mono truncate"
-          style={{ background: 'var(--warn-dim)', color: 'var(--warn)', border: '1px solid #F4B74030' }}
+          className="font-semibold px-2 py-0.5 rounded font-mono truncate"
+          style={{
+            fontSize: 11,
+            background: 'var(--warn-dim)',
+            color: 'var(--warn)',
+            border: '1px solid #F4B74030',
+          }}
         >
           {profile.currentCourseTopic}
         </span>
@@ -68,19 +105,21 @@ export const Header: React.FC<HeaderProps> = ({ onMobileMenuToggle }) => {
           }
           title="Toggle Academic Protection (exam mode)"
         >
-          {profile.academicProtectionActive
-            ? <ShieldAlert size={13} />
-            : <Shield size={13} />
-          }
-          <span className="hidden sm:inline text-[11px] font-semibold">
+          {profile.academicProtectionActive ? <ShieldAlert size={13} /> : <Shield size={13} />}
+          <span className="hidden sm:inline font-semibold" style={{ fontSize: 11 }}>
             {profile.academicProtectionActive ? 'Exam Mode' : 'Normal'}
           </span>
         </button>
 
         {/* Streak */}
         <div
-          className="flex items-center gap-1 px-2 py-1 rounded text-[11px] font-semibold font-mono tabnum"
-          style={{ background: 'var(--bg-elevated)', color: 'var(--warn)', border: '1px solid var(--border)' }}
+          className="flex items-center gap-1 px-2 py-1 rounded font-semibold font-mono tabnum"
+          style={{
+            fontSize: 11,
+            background: 'var(--bg-elevated)',
+            color: 'var(--warn)',
+            border: '1px solid var(--border)',
+          }}
           title="Current study streak (Asia/Kolkata)"
         >
           <Flame size={12} className="fill-current" />
@@ -89,8 +128,13 @@ export const Header: React.FC<HeaderProps> = ({ onMobileMenuToggle }) => {
 
         {/* Readiness */}
         <div
-          className="hidden sm:flex items-center gap-1 px-2 py-1 rounded text-[11px] font-semibold font-mono tabnum"
-          style={{ background: 'var(--bg-elevated)', color: 'var(--accent)', border: '1px solid var(--border)' }}
+          className="hidden sm:flex items-center gap-1 px-2 py-1 rounded font-semibold font-mono tabnum"
+          style={{
+            fontSize: 11,
+            background: 'var(--bg-elevated)',
+            color: 'var(--accent)',
+            border: '1px solid var(--border)',
+          }}
           title="Placement readiness index"
         >
           <Award size={12} />

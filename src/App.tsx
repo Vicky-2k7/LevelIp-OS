@@ -20,6 +20,17 @@ import { DsaPracticeView } from './components/dsa/DsaPracticeView';
 const MainLayout: React.FC = () => {
   const { currentView } = useRoadmap();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() =>
+    localStorage.getItem('levelup_sidebar_collapsed') === 'true'
+  );
+
+  const handleToggleCollapse = () => {
+    setSidebarCollapsed(c => {
+      const next = !c;
+      localStorage.setItem('levelup_sidebar_collapsed', String(next));
+      return next;
+    });
+  };
 
   const renderActiveView = () => {
     switch (currentView) {
@@ -55,10 +66,21 @@ const MainLayout: React.FC = () => {
       )}
 
       {/* Sidebar */}
-      <Sidebar mobileOpen={mobileMenuOpen} onMobileClose={() => setMobileMenuOpen(false)} />
+      <Sidebar
+        mobileOpen={mobileMenuOpen}
+        onMobileClose={() => setMobileMenuOpen(false)}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={handleToggleCollapse}
+      />
 
-      {/* Content */}
-      <div className="flex flex-col flex-1 min-w-0 lg:pl-[200px]">
+      {/* Content — dynamic left padding matching sidebar width */}
+      <div
+        className="flex flex-col flex-1 min-w-0"
+        style={{
+          paddingLeft: sidebarCollapsed ? 56 : 220,
+          transition: 'padding-left 0.2s ease',
+        }}
+      >
         <Header onMobileMenuToggle={() => setMobileMenuOpen(p => !p)} />
         <main className="flex-1 overflow-auto">
           <div className="page-container">

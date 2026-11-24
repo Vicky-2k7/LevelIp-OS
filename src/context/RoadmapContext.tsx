@@ -99,6 +99,8 @@ interface RoadmapContextType {
   updateRevisionNote: (note: RevisionNote) => void;
   deleteRevisionNote: (id: string) => void;
   addCalendarEvent: (event: Omit<CalendarEvent, 'id'>) => void;
+  updateCalendarEvent: (id: string, updates: Partial<Omit<CalendarEvent, 'id'>>) => void;
+  deleteCalendarEvent: (id: string) => void;
   exportAllData: () => void;
   importAllData: (jsonData: string) => boolean;
   resetAllData: () => void;
@@ -545,6 +547,14 @@ export const RoadmapProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setCalendarEvents(prev => [...prev, newEvent]);
   };
 
+  const updateCalendarEvent = (id: string, updates: Partial<Omit<CalendarEvent, 'id'>>) => {
+    setCalendarEvents(prev => prev.map(e => e.id === id ? { ...e, ...updates } : e));
+  };
+
+  const deleteCalendarEvent = (id: string) => {
+    setCalendarEvents(prev => prev.filter(e => e.id !== id));
+  };
+
   const logHabit = (habitId: string, date: string, completed: boolean, value?: number, note?: string) => {
     setHabits(prev => prev.map(h => {
       if (h.id !== habitId) return h;
@@ -766,6 +776,8 @@ export const RoadmapProvider: React.FC<{ children: React.ReactNode }> = ({ child
         updateRevisionNote,
         deleteRevisionNote,
         addCalendarEvent,
+        updateCalendarEvent,
+        deleteCalendarEvent,
         exportAllData,
         importAllData,
         resetAllData,

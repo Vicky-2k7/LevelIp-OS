@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { useRoadmap } from '../../context/RoadmapContext';
 import { DailyTask } from '../../types/roadmap';
 import { TaskEditorModal } from '../common/TaskEditorModal';
-import { CalendarRange, ChevronLeft, ChevronRight, Plus, CheckCircle2, Clock, ShieldAlert, Edit3, Trash2, Target } from 'lucide-react';
+import { CalendarRange, ChevronLeft, ChevronRight, Plus, CheckCircle2, Clock, ShieldAlert, Edit3, Trash2, Target, X, CheckCheck } from 'lucide-react';
 
 interface MilestoneVirtualTask {
   id: string;
@@ -15,6 +15,12 @@ interface MilestoneVirtualTask {
   isMilestone: true;
   monthId: string;
   weekIndex: number;
+}
+
+interface MilestoneEditState {
+  monthId: string;
+  weekIndex: number;
+  milestone: { week: number; title: string; completed: boolean; tasks: string[] };
 }
 
 const getWeekDates = (offset: number) => {
@@ -38,8 +44,175 @@ const S = {
   card: { background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', borderRadius: 12 } as React.CSSProperties,
 };
 
+// ─── Milestone Edit Modal ───────────────────────────────────────────────────
+interface MilestoneEditModalProps {
+  monthId: string;
+  weekIndex: number;
+  milestone: { week: number; title: string; completed: boolean; tasks: string[] };
+  onClose: () => void;
+  onSave: (monthId: string, weekIndex: number, updates: Partial<{ title: string; completed: boolean; tasks: string[] }>) => void;
+}
+
+const MilestoneEditModal: React.FC<MilestoneEditModalProps> = ({ monthId, weekIndex, milestone, onClose, onSave }) => {
+  const [title, setTitle] = useState(milestone.title);
+  const [completed, setCompleted] = useState(milestone.completed);
+  const [taskItems, setTaskItems] = useState<string[]>([...milestone.tasks]);
+  const [newTaskText, setNewTaskText] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const handleSave = () => {
+    onSave(monthId, weekIndex, { title: title.trim() || milestone.title, completed, tasks: taskItems });
+    onClose();
+  };
+
+  const handleAddTask = () => {
+    if (!newTaskText.trim()) return;
+    setTaskItems(prev => [...prev, newTaskText.trim()]);
+    setNewTaskText('');
+  };
+
+  const handleDeleteTask = (idx: number) => {
+    setTaskItems(prev => prev.filter((_, i) => i !== idx));
+  };
+
+  const handleEditTask = (idx: number, val: string) => {
+    setTaskItems(prev => prev.map((t, i) => i === idx ? val : t));
+  };
+
+  return (
+    <div className="jarvis-modal-backdrop" onClick={onClose}>
+      <div className="jarvis-modal" style={{ maxWidth: 520, width: '95vw' }} onClick={e => e.stopPropagation()}>
+        {/* Header */}
+        <div className="flex items-center justify-between mb-4">
+          <div>
+            <div className="text-[10px] font-mono uppercase tracking-widest mb-0.5" style={{ color: 'var(--amber)' }}>
+              Week {milestone.week} Milestone
+            </div>
+            <h3 className="font-bold text-[16px]" style={{ color: 'var(--text-primary)', fontFamily: "'Space Grotesk', sans-serif" }}>
+              Edit Milestone
+            </h3>
+          </div>
+          <button onClick={onClose} className="btn btn-ghost p-1.5" style={{ color: 'var(--text-muted)' }}>
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="space-y-4">
+          {/* Title */}
+          <div>
+            <label className="text-[11px] font-semibold uppercase tracking-wide block mb-1.5" style={{ color: 'var(--text-muted)' }}>
+              Milestone Title
+            </label>
+            <input
+              autoFocus
+              className="input w-full"
+              value={title}
+              onChange={e => setTitle(e.target.value)}
+              placeholder="Milestone title…"
+            />
+          </div>
+
+          {/* Status toggle */}
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => setCompleted(c => !c)}
+              className="flex items-center gap-2 px-3 py-1.5 rounded-md transition-all"
+              style={{
+                background: completed ? 'var(--accent-dim)' : 'var(--bg-elevated)',
+                border: `1px solid ${completed ? 'var(--border-accent)' : 'var(--border)'}`,
+                color: completed ? 'var(--accent)' : 'var(--text-muted)',
+              }}
+            >
+              <CheckCheck size={14} />
+              <span className="text-[12px] font-semibold">{completed ? 'Completed' : 'Mark Complete'}</span>
+            </button>
+            <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              {completed ? 'This milestone is marked done.' : 'Click to mark this milestone done.'}
+            </span>
+          </div>
+
+          {/* Sub-tasks */}
+          <div>
+            <label className="text-[11px] font-semibold uppercase tracking-wide block mb-2" style={{ color: 'var(--text-muted)' }}>
+              Sub-tasks ({taskItems.length})
+            </label>
+            <div className="space-y-1.5 mb-2 max-h-48 overflow-y-auto pr-1">
+              {taskItems.map((t, i) => (
+                <div key={i} className="flex items-center gap-2 group">
+                  <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: 'var(--amber)' }} />
+                  <input
+                    className="input flex-1 py-1 text-[12px]"
+                    value={t}
+                    onChange={e => handleEditTask(i, e.target.value)}
+                  />
+                  <button
+                    onClick={() => handleDeleteTask(i)}
+                    className="p-1 rounded opacity-0 group-hover:opacity-100 transition-opacity"
+                    style={{ color: 'var(--red)' }}
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                </div>
+              ))}
+              {taskItems.length === 0 && (
+                <div className="text-[11px] py-2 text-center" style={{ color: 'var(--text-disabled)' }}>
+                  No sub-tasks yet. Add one below.
+                </div>
+              )}
+            </div>
+            {/* Add new sub-task */}
+            <div className="flex items-center gap-2">
+              <input
+                className="input flex-1 py-1 text-[12px]"
+                value={newTaskText}
+                onChange={e => setNewTaskText(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') handleAddTask(); }}
+                placeholder="Add sub-task… (Enter)"
+              />
+              <button onClick={handleAddTask} className="btn btn-secondary" style={{ padding: '5px 10px', fontSize: 11 }}>
+                <Plus size={12} /> Add
+              </button>
+            </div>
+          </div>
+
+          {/* Action buttons */}
+          <div className="flex items-center justify-between pt-2" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+            {!confirmDelete ? (
+              <button
+                onClick={() => setConfirmDelete(true)}
+                className="btn btn-ghost text-[12px]"
+                style={{ color: 'var(--red)' }}
+              >
+                <Trash2 size={13} /> Clear Sub-tasks
+              </button>
+            ) : (
+              <div className="flex items-center gap-2">
+                <span className="text-[11px]" style={{ color: 'var(--red)' }}>Clear all sub-tasks?</span>
+                <button
+                  onClick={() => { setTaskItems([]); setConfirmDelete(false); }}
+                  className="btn btn-danger text-[11px]"
+                >Yes</button>
+                <button onClick={() => setConfirmDelete(false)} className="btn btn-ghost text-[11px]">No</button>
+              </div>
+            )}
+            <div className="flex gap-2">
+              <button onClick={onClose} className="btn btn-ghost">Cancel</button>
+              <button onClick={handleSave} className="btn btn-primary">Save Changes</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ─── Main Component ─────────────────────────────────────────────────────────
 export const WeeklyPlannerView: React.FC = () => {
-  const { months, currentActiveMonth, profile, toggleMonthMilestone, dailyTasks, toggleDailyTask, addDailyTask, deleteDailyTask, setDailyTasks } = useRoadmap();
+  const {
+    months, currentActiveMonth, profile,
+    toggleMonthMilestone, updateMonthMilestone,
+    dailyTasks, toggleDailyTask, addDailyTask, deleteDailyTask, setDailyTasks
+  } = useRoadmap();
 
   const [weekOffset, setWeekOffset] = useState(0);
   const [quickAddDate, setQuickAddDate] = useState<string | null>(null);
@@ -48,6 +221,7 @@ export const WeeklyPlannerView: React.FC = () => {
   const [weeklyGoals, setWeeklyGoals] = useState(() => localStorage.getItem('levelup_weekly_goals_v1') || '');
   const [editingTask, setEditingTask] = useState<DailyTask | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
+  const [editingMilestone, setEditingMilestone] = useState<MilestoneEditState | null>(null);
 
   const todayStr = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' })).toISOString().split('T')[0];
   const weekDates = getWeekDates(weekOffset);
@@ -61,9 +235,9 @@ export const WeeklyPlannerView: React.FC = () => {
       if (isNaN(monthStart.getTime())) return;
 
       month.weeklyMilestones.forEach((wm, weekIdx) => {
-        const weekOffset = (wm.week - 1) * 7;
+        const weekOffsetDays = (wm.week - 1) * 7;
         const milestoneDate = new Date(monthStart);
-        milestoneDate.setDate(monthStart.getDate() + weekOffset);
+        milestoneDate.setDate(monthStart.getDate() + weekOffsetDays);
         const dateStr = milestoneDate.toISOString().split('T')[0];
 
         result.push({
@@ -101,6 +275,14 @@ export const WeeklyPlannerView: React.FC = () => {
     addDailyTask({ date: dateStr, title: quickAddTitle.trim(), category: 'must-have', estimatedMinutes: 30, completed: false, isExamTask: false });
     setQuickAddTitle('');
     setQuickAddDate(null);
+  };
+
+  const openMilestoneEditor = (mt: MilestoneVirtualTask) => {
+    const month = months.find(m => m.id === mt.monthId);
+    if (!month) return;
+    const milestone = month.weeklyMilestones[mt.weekIndex];
+    if (!milestone) return;
+    setEditingMilestone({ monthId: mt.monthId, weekIndex: mt.weekIndex, milestone });
   };
 
   return (
@@ -200,9 +382,9 @@ export const WeeklyPlannerView: React.FC = () => {
                   <div className="text-[9px] font-bold uppercase tracking-wide" style={{ color: isToday ? 'var(--accent)' : 'var(--text-muted)' }}>{dayName}</div>
                   <div className="font-bold tabnum leading-tight" style={{ fontSize: 15, color: isToday ? 'var(--accent)' : 'var(--text-primary)' }}>{dayNum}</div>
                   <div className="text-[9px]" style={{ color: 'var(--text-disabled)' }}>{monthShort}</div>
-                  {dayTasks.length > 0 && (
+                  {allDayItems.length > 0 && (
                     <div className="text-[9px] font-mono font-semibold mt-0.5"
-                      style={{ color: done === allDayItems.length && allDayItems.length > 0 ? 'var(--teal)' : 'var(--text-disabled)' }}>
+                      style={{ color: done === allDayItems.length ? 'var(--teal)' : 'var(--text-disabled)' }}>
                       {done}/{allDayItems.length}
                     </div>
                   )}
@@ -212,7 +394,7 @@ export const WeeklyPlannerView: React.FC = () => {
                 <div className="flex-1 space-y-1 overflow-hidden">
                   {dayTasks.slice(0, 3).map(task => (
                     <div key={task.id}
-                      className="flex items-start gap-1 group"
+                      className="flex items-start gap-1 group cursor-pointer"
                       onClick={() => { setEditingTask(task); setEditorOpen(true); }}>
                       <button
                         onClick={e => { e.stopPropagation(); toggleDailyTask(task.id); }}
@@ -222,7 +404,7 @@ export const WeeklyPlannerView: React.FC = () => {
                       </button>
                       <span className="w-1.5 h-1.5 rounded-full flex-shrink-0 mt-1"
                         style={{ background: catColor[task.category] || 'var(--text-muted)' }} />
-                      <span className="text-[10px] leading-tight truncate cursor-pointer"
+                      <span className="text-[10px] leading-tight truncate"
                         style={{ color: task.completed ? 'var(--text-muted)' : 'var(--text-secondary)', textDecoration: task.completed ? 'line-through' : 'none' }}>
                         {task.title}
                       </span>
@@ -231,10 +413,11 @@ export const WeeklyPlannerView: React.FC = () => {
                   {dayTasks.length > 3 && (
                     <div className="text-[9px]" style={{ color: 'var(--text-muted)' }}>+{dayTasks.length - 3} more</div>
                   )}
-                  {/* Milestone tasks from roadmap */}
+                  {/* Milestone tasks from roadmap — click opens edit modal */}
                   {dayMilestones.map(mt => (
                     <div key={mt.id} className="flex items-start gap-1 group cursor-pointer"
-                      title={mt.title}>
+                      title={`Edit milestone: ${mt.title}`}
+                      onClick={() => openMilestoneEditor(mt)}>
                       <button
                         onClick={e => { e.stopPropagation(); toggleMonthMilestone(mt.monthId, mt.weekIndex, 0); }}
                         className="mt-0.5 flex-shrink-0"
@@ -279,7 +462,7 @@ export const WeeklyPlannerView: React.FC = () => {
         </div>
       </div>
 
-      {/* Monthly milestones */}
+      {/* Monthly milestones — click card opens edit modal */}
       <div>
         <h3 className="font-semibold text-[13px] mb-2" style={{ color: 'var(--text-primary)' }}>
           Month Milestones — {currentActiveMonth.monthYear}
@@ -287,17 +470,29 @@ export const WeeklyPlannerView: React.FC = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {currentActiveMonth.weeklyMilestones.map((wm, idx) => (
             <div key={idx}
-              onClick={() => toggleMonthMilestone(currentActiveMonth.id, idx, 0)}
-              className="rounded-lg p-3 cursor-pointer transition-all"
+              onClick={() => setEditingMilestone({ monthId: currentActiveMonth.id, weekIndex: idx, milestone: wm })}
+              className="rounded-lg p-3 cursor-pointer transition-all hover:border-opacity-80"
               style={{
                 background: wm.completed ? 'var(--accent-dim)' : 'var(--bg-card)',
                 border: `1px solid ${wm.completed ? 'var(--border-accent)' : 'var(--border-subtle)'}`,
               }}>
               <div className="flex items-center justify-between mb-1.5">
                 <span className="text-[10px] font-mono font-bold" style={{ color: 'var(--text-muted)' }}>Week {wm.week}</span>
-                <span className="text-[10px] font-semibold" style={{ color: wm.completed ? 'var(--accent)' : 'var(--text-disabled)' }}>
-                  {wm.completed ? '✓ Done' : 'Pending'}
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[10px] font-semibold" style={{ color: wm.completed ? 'var(--accent)' : 'var(--text-disabled)' }}>
+                    {wm.completed ? '✓ Done' : 'Pending'}
+                  </span>
+                  <button
+                    onClick={e => { e.stopPropagation(); toggleMonthMilestone(currentActiveMonth.id, idx, 0); }}
+                    className="p-0.5 rounded"
+                    style={{ color: 'var(--text-disabled)' }}
+                    title="Toggle completion">
+                    <CheckCircle2 size={12} />
+                  </button>
+                  <span className="p-0.5 rounded" style={{ color: 'var(--text-muted)' }} title="Edit milestone">
+                    <Edit3 size={11} />
+                  </span>
+                </div>
               </div>
               <h4 className="font-medium leading-snug mb-2" style={{ fontSize: 12, color: 'var(--text-primary)' }}>{wm.title}</h4>
               <ul className="space-y-1">
@@ -334,7 +529,7 @@ export const WeeklyPlannerView: React.FC = () => {
         </div>
       )}
 
-      {/* Task editor */}
+      {/* Task editor for manual daily tasks */}
       <TaskEditorModal
         task={editingTask}
         open={editorOpen}
@@ -342,6 +537,17 @@ export const WeeklyPlannerView: React.FC = () => {
         onSave={updated => setDailyTasks(prev => prev.map(t => t.id === updated.id ? updated : t))}
         onDelete={id => { deleteDailyTask(id); setEditorOpen(false); }}
       />
+
+      {/* Milestone edit modal */}
+      {editingMilestone && (
+        <MilestoneEditModal
+          monthId={editingMilestone.monthId}
+          weekIndex={editingMilestone.weekIndex}
+          milestone={editingMilestone.milestone}
+          onClose={() => setEditingMilestone(null)}
+          onSave={updateMonthMilestone}
+        />
+      )}
     </div>
   );
 };

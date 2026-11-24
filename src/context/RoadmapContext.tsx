@@ -87,6 +87,7 @@ interface RoadmapContextType {
   deleteDailyTask: (taskId: string) => void;
   toggleSkillSubtopic: (skillId: string, subtopicId: string) => void;
   toggleMonthMilestone: (monthId: string, weekIndex: number, taskIndex: number) => void;
+  updateMonthMilestone: (monthId: string, weekIndex: number, updates: Partial<{ title: string; completed: boolean; tasks: string[] }>) => void;
   updateMonthStatus: (monthId: string, status: SkillStatus, progress: number) => void;
   shiftRoadmapSchedule: (fromMonthId: string, additionalMonths: number) => void;
   toggleProjectChecklist: (projectId: string, checklistId: string) => void;
@@ -333,7 +334,7 @@ export const RoadmapProvider: React.FC<{ children: React.ReactNode }> = ({ child
         streak++;
         checkDate.setDate(checkDate.getDate() - 1);
       } else if (dateStr === todayStr) {
-        // Today has no activity yet — don't break streak if yesterday had activity
+        // Today has no activity yet Ã¢â‚¬â€ don't break streak if yesterday had activity
         checkDate.setDate(checkDate.getDate() - 1);
         continue;
       } else {
@@ -427,6 +428,19 @@ export const RoadmapProvider: React.FC<{ children: React.ReactNode }> = ({ child
         progress,
         status
       };
+    }));
+  };
+
+  const updateMonthMilestone = (monthId: string, weekIndex: number, updates: Partial<{ title: string; completed: boolean; tasks: string[] }>) => {
+    setMonths(prev => prev.map(m => {
+      if (m.id !== monthId) return m;
+      const updatedWeeks = m.weeklyMilestones.map((wm, i) =>
+        i === weekIndex ? { ...wm, ...updates } : wm
+      );
+      const totalCompleted = updatedWeeks.filter(w => w.completed).length;
+      const progress = Math.round((totalCompleted / updatedWeeks.length) * 100);
+      const status: SkillStatus = progress === 100 ? 'completed' : progress > 0 ? 'in-progress' : 'not-started';
+      return { ...m, weeklyMilestones: updatedWeeks, progress, status };
     }));
   };
 
@@ -611,7 +625,7 @@ export const RoadmapProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setDsaProblems(prev => prev.filter(p => p.id !== id));
   };
 
-  // ── Career Tracks & Prof Tools state ──────────────────────────────────
+  // Ã¢â€â‚¬Ã¢â€â‚¬ Career Tracks & Prof Tools state Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   const [careerTracks, setCareerTracks] = useState<CareerTrack[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.CAREER_TRACKS);
@@ -769,6 +783,7 @@ export const RoadmapProvider: React.FC<{ children: React.ReactNode }> = ({ child
         deleteDailyTask,
         toggleSkillSubtopic,
         toggleMonthMilestone,
+        updateMonthMilestone,
         updateMonthStatus,
         shiftRoadmapSchedule,
         toggleProjectChecklist,

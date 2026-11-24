@@ -48,7 +48,7 @@ export const DailyTrackerView: React.FC = () => {
   const totalMins = todayTasks.reduce((a, t) => a + t.estimatedMinutes, 0);
 
   return (
-    <div className="space-y-4 pb-8">
+    <div className="space-y-4 pb-8 w-full">
       {/* Header row */}
       <div className="flex items-center justify-between">
         <div>

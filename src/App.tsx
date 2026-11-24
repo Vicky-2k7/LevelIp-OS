@@ -73,12 +73,14 @@ const MainLayout: React.FC = () => {
         onToggleCollapse={handleToggleCollapse}
       />
 
-      {/* Content — dynamic left padding matching sidebar width */}
+      {/* Content — dynamic left margin matching sidebar width */}
       <div
-        className="flex flex-col flex-1 min-w-0"
+        className="flex flex-col min-h-screen"
         style={{
-          paddingLeft: sidebarCollapsed ? 56 : 220,
-          transition: 'padding-left 0.2s ease',
+          marginLeft: sidebarCollapsed ? 56 : 220,
+          transition: 'margin-left 0.2s ease',
+          flex: 1,
+          minWidth: 0,
         }}
       >
         <Header onMobileMenuToggle={() => setMobileMenuOpen(p => !p)} />

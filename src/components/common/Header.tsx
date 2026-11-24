@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { useRoadmap } from '../../context/RoadmapContext';
 import { ShieldAlert, Shield, Flame, Award, Menu, Sun, Moon, Monitor } from 'lucide-react';
 
@@ -15,29 +15,6 @@ export const Header: React.FC<HeaderProps> = ({ onMobileMenuToggle }) => {
     theme,
     setTheme,
   } = useRoadmap();
-
-  const [clock, setClock] = useState(() =>
-    new Date().toLocaleTimeString('en-IN', {
-      timeZone: 'Asia/Kolkata',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    })
-  );
-
-  useEffect(() => {
-    const t = setInterval(() =>
-      setClock(
-        new Date().toLocaleTimeString('en-IN', {
-          timeZone: 'Asia/Kolkata',
-          hour: '2-digit',
-          minute: '2-digit',
-          hour12: false,
-        })
-      ),
-    1000);
-    return () => clearInterval(t);
-  }, []);
 
   // Cycle theme: dark → light → system → dark
   const cycleTheme = () => {
@@ -62,14 +39,6 @@ export const Header: React.FC<HeaderProps> = ({ onMobileMenuToggle }) => {
       >
         <Menu size={16} />
       </button>
-
-      {/* Live clock (IST) */}
-      <div
-        className="hidden md:flex items-center gap-1.5 font-mono font-semibold tabnum"
-        style={{ color: 'var(--cyan)', letterSpacing: '0.05em', fontSize: 13 }}
-      >
-        {clock}
-      </div>
 
       {/* Separator dot */}
       <span className="hidden md:inline" style={{ color: 'var(--border)', fontSize: 12, margin: '0 2px' }}>•</span>

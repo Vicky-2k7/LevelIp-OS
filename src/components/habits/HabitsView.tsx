@@ -169,7 +169,160 @@ const AddHabitForm: React.FC<AddHabitFormProps> = ({ onClose, onAdd }) => {
   );
 };
 
-// ── 14-Day Heatmap ──────────────────────────────────────────────────────────────
+// ── HabitEditModal ───────────────────────────────────────────────────────────────
+
+interface HabitEditModalProps {
+  habit: Habit;
+  onClose: () => void;
+  onSave: (updates: Partial<Omit<Habit, 'id' | 'logs'>>) => void;
+  onDelete: (id: string) => void;
+}
+
+const HabitEditModal: React.FC<HabitEditModalProps> = ({ habit, onClose, onSave, onDelete }) => {
+  const [name, setName] = useState(habit.name);
+  const [icon, setIcon] = useState(habit.icon);
+  const [category, setCategory] = useState(habit.category);
+  const [frequency, setFrequency] = useState(habit.frequency);
+  const [targetDays, setTargetDays] = useState<number[]>(habit.targetDays ?? [1, 2, 3, 4, 5]);
+  const [targetValue, setTargetValue] = useState(habit.targetValue ? String(habit.targetValue) : '');
+  const [unit, setUnit] = useState(habit.unit ?? '');
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const toggleDay = (d: number) =>
+    setTargetDays(p => p.includes(d) ? p.filter(x => x !== d) : [...p, d]);
+
+  const handleSave = () => {
+    onSave({
+      name: name.trim() || habit.name,
+      icon: icon || habit.icon,
+      category,
+      frequency,
+      targetDays: frequency === 'custom' ? targetDays : undefined,
+      targetValue: targetValue ? parseFloat(targetValue) : undefined,
+      unit: unit.trim() || undefined,
+    });
+    onClose();
+  };
+
+  const cat = CATEGORY_COLOR[habit.category];
+
+  return (
+    <div className="jarvis-modal-backdrop" onClick={onClose}>
+      <div className="jarvis-modal w-full max-w-md p-5 space-y-4" onClick={e => e.stopPropagation()}>
+        {/* Header */}
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <span style={{ fontSize: 28 }}>{habit.icon}</span>
+            <div>
+              <div className="font-bold text-[14px]" style={{ color: 'var(--text-primary)', fontFamily: "'Space Grotesk', sans-serif" }}>
+                Edit Habit
+              </div>
+              <div className="flex items-center gap-2 mt-0.5">
+                <span className="text-[10px] font-semibold tabnum" style={{ color: 'var(--amber)' }}>🔥 {habit.streak}d streak</span>
+                <span className="text-[10px]" style={{ color: 'var(--text-disabled)' }}>·</span>
+                <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>🏆 {habit.longestStreak}d best</span>
+                <span className="text-[10px]" style={{ color: 'var(--text-disabled)' }}>·</span>
+                <span className="text-[10px]" style={{ color: 'var(--teal)' }}>✅ {habit.totalCompletedDays} total</span>
+              </div>
+            </div>
+          </div>
+          <button onClick={onClose} className="btn btn-ghost p-1"><X size={16} /></button>
+        </div>
+
+        {/* Category badge */}
+        <div className="inline-flex px-2 py-0.5 rounded text-[10px] font-semibold capitalize" style={{ color: cat.color, background: cat.bg }}>
+          {habit.category}
+        </div>
+
+        {/* Name + Icon */}
+        <div className="grid grid-cols-5 gap-2">
+          <div className="col-span-1">
+            <label className="block text-[10px] uppercase tracking-wide font-semibold mb-1" style={{ color: 'var(--text-muted)' }}>Icon</label>
+            <input className="input text-center text-[20px] p-1" value={icon} onChange={e => setIcon(e.target.value)} maxLength={4} />
+          </div>
+          <div className="col-span-4">
+            <label className="block text-[10px] uppercase tracking-wide font-semibold mb-1" style={{ color: 'var(--text-muted)' }}>Habit Name</label>
+            <input className="input" value={name} onChange={e => setName(e.target.value)} placeholder="Habit name" />
+          </div>
+        </div>
+
+        {/* Category + Frequency */}
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-[10px] uppercase tracking-wide font-semibold mb-1" style={{ color: 'var(--text-muted)' }}>Category</label>
+            <select className="input" value={category} onChange={e => setCategory(e.target.value as Habit['category'])}>
+              <option value="health">Health</option>
+              <option value="study">Study</option>
+              <option value="coding">Coding</option>
+              <option value="fitness">Fitness</option>
+              <option value="mindfulness">Mindfulness</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-[10px] uppercase tracking-wide font-semibold mb-1" style={{ color: 'var(--text-muted)' }}>Frequency</label>
+            <select className="input" value={frequency} onChange={e => setFrequency(e.target.value as Habit['frequency'])}>
+              <option value="daily">Daily</option>
+              <option value="custom">Custom Days</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Custom day selector */}
+        {frequency === 'custom' && (
+          <div>
+            <label className="block text-[10px] uppercase tracking-wide font-semibold mb-2" style={{ color: 'var(--text-muted)' }}>Scheduled Days</label>
+            <div className="flex gap-1.5">
+              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day, i) => (
+                <button key={i} type="button" onClick={() => toggleDay(i)}
+                  className="flex-1 py-1 rounded text-[10px] font-semibold transition-all"
+                  style={targetDays.includes(i)
+                    ? { background: 'var(--cyan-dim)', color: 'var(--cyan)', border: '1px solid var(--border-accent)' }
+                    : { background: 'var(--bg-elevated)', color: 'var(--text-disabled)', border: '1px solid var(--border-subtle)' }
+                  }>
+                  {day}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Target + Unit */}
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-[10px] uppercase tracking-wide font-semibold mb-1" style={{ color: 'var(--text-muted)' }}>Daily Target</label>
+            <input className="input" type="number" min="0" value={targetValue} onChange={e => setTargetValue(e.target.value)} placeholder="e.g. 30" />
+          </div>
+          <div>
+            <label className="block text-[10px] uppercase tracking-wide font-semibold mb-1" style={{ color: 'var(--text-muted)' }}>Unit</label>
+            <input className="input" value={unit} onChange={e => setUnit(e.target.value)} placeholder="mins, problems…" />
+          </div>
+        </div>
+
+        {/* Actions */}
+        <div className="flex justify-between items-center pt-2" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+          <div>
+            {!confirmDelete
+              ? <button onClick={() => setConfirmDelete(true)} className="btn btn-danger" style={{ fontSize: 11 }}>
+                  <Trash2 size={12} /> Delete
+                </button>
+              : <div className="flex items-center gap-1.5">
+                  <span className="text-[11px] font-semibold" style={{ color: 'var(--red)' }}>Delete permanently?</span>
+                  <button onClick={() => { onDelete(habit.id); onClose(); }} className="btn btn-danger" style={{ fontSize: 11 }}>Yes</button>
+                  <button onClick={() => setConfirmDelete(false)} className="btn btn-ghost" style={{ fontSize: 11 }}>No</button>
+                </div>
+            }
+          </div>
+          <div className="flex gap-2">
+            <button onClick={onClose} className="btn btn-secondary" style={{ fontSize: 11 }}>Cancel</button>
+            <button onClick={handleSave} className="btn btn-primary" style={{ fontSize: 11 }}>Save Changes</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+
 
 const HeatmapRow: React.FC<{ habit: Habit }> = ({ habit }) => {
   const days = getLast14Days();
@@ -192,12 +345,16 @@ const HeatmapRow: React.FC<{ habit: Habit }> = ({ habit }) => {
 
 // ── Habit Card ──────────────────────────────────────────────────────────────────
 
-const HabitCard: React.FC<{ habit: Habit; onDelete: (id: string) => void }> = ({ habit, onDelete }) => {
+const HabitCard: React.FC<{ habit: Habit; onDelete: (id: string) => void; onEdit: (h: Habit) => void }> = ({ habit, onDelete, onEdit }) => {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const cat = CATEGORY_COLOR[habit.category];
 
   return (
-    <div className="rounded-lg p-4 flex flex-col gap-3 transition-all" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
+    <div
+      className="rounded-lg p-4 flex flex-col gap-3 transition-all cursor-pointer"
+      style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}
+      onClick={() => onEdit(habit)}
+    >
       {/* Header */}
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -214,7 +371,7 @@ const HabitCard: React.FC<{ habit: Habit; onDelete: (id: string) => void }> = ({
         </div>
 
         {confirmDelete ? (
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-1 shrink-0" onClick={e => e.stopPropagation()}>
             <button
               onClick={() => onDelete(habit.id)}
               className="px-2 py-1 rounded text-[11px] font-semibold transition-opacity hover:opacity-80"
@@ -227,7 +384,7 @@ const HabitCard: React.FC<{ habit: Habit; onDelete: (id: string) => void }> = ({
             </button>
           </div>
         ) : (
-          <button onClick={() => setConfirmDelete(true)} className="p-1.5 rounded transition-opacity hover:opacity-70 shrink-0" style={{ color: 'var(--text-muted)' }}>
+          <button onClick={e => { e.stopPropagation(); setConfirmDelete(true); }} className="p-1.5 rounded transition-opacity hover:opacity-70 shrink-0" style={{ color: 'var(--text-muted)' }}>
             <Trash2 size={13} />
           </button>
         )}
@@ -369,8 +526,9 @@ const CheckInRow: React.FC<CheckInRowProps> = ({ habit, today, onLog }) => {
 // ── Main View ───────────────────────────────────────────────────────────────────
 
 export const HabitsView: React.FC = () => {
-  const { habits, logHabit, addHabit, deleteHabit } = useRoadmap();
+  const { habits, logHabit, addHabit, deleteHabit, updateHabit } = useRoadmap();
   const [showAddForm, setShowAddForm] = useState(false);
+  const [editingHabit, setEditingHabit] = useState<Habit | null>(null);
 
   const today = getTodayIST();
   const todayFormatted = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }))
@@ -486,11 +644,21 @@ export const HabitsView: React.FC = () => {
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
             {activeHabits.map(habit => (
-              <HabitCard key={habit.id} habit={habit} onDelete={deleteHabit} />
+              <HabitCard key={habit.id} habit={habit} onDelete={deleteHabit} onEdit={setEditingHabit} />
             ))}
           </div>
         )}
       </div>
+
+      {/* Habit Edit Modal */}
+      {editingHabit && (
+        <HabitEditModal
+          habit={editingHabit}
+          onClose={() => setEditingHabit(null)}
+          onSave={(updates) => updateHabit(editingHabit.id, updates)}
+          onDelete={deleteHabit}
+        />
+      )}
     </div>
   );
 };

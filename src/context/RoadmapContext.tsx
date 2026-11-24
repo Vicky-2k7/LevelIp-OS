@@ -107,6 +107,7 @@ interface RoadmapContextType {
   logHabit: (habitId: string, date: string, completed: boolean, value?: number, note?: string) => void;
   addHabit: (habit: Omit<Habit, 'id' | 'streak' | 'longestStreak' | 'totalCompletedDays' | 'logs'>) => void;
   deleteHabit: (habitId: string) => void;
+  updateHabit: (habitId: string, updates: Partial<Omit<Habit, 'id' | 'logs'>>) => void;
   addDsaProblem: (problem: Omit<DsaProblem, 'id'>) => void;
   updateDsaProblem: (updated: DsaProblem) => void;
   deleteDsaProblem: (id: string) => void;
@@ -593,6 +594,10 @@ export const RoadmapProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setHabits(prev => prev.filter(h => h.id !== habitId));
   };
 
+  const updateHabit = (habitId: string, updates: Partial<Omit<Habit, 'id' | 'logs'>>) => {
+    setHabits(prev => prev.map(h => h.id === habitId ? { ...h, ...updates } : h));
+  };
+
   const addDsaProblem = (problem: Omit<DsaProblem, 'id'>) => {
     const newProblem: DsaProblem = { ...problem, id: `dsa-${Date.now()}` };
     setDsaProblems(prev => [newProblem, ...prev]);
@@ -784,6 +789,7 @@ export const RoadmapProvider: React.FC<{ children: React.ReactNode }> = ({ child
         logHabit,
         addHabit,
         deleteHabit,
+        updateHabit,
         addDsaProblem,
         updateDsaProblem,
         deleteDsaProblem,

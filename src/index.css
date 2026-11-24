@@ -149,7 +149,24 @@
   .page-container {
     padding: 20px 24px 80px;
     max-width: 1400px;
+    width: 100%;
+    margin: 0 auto;
     animation: fadeInUp 0.2s ease-out;
+  }
+
+  /* ── App header ── */
+  .app-header {
+    height: 44px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 20px;
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    border-bottom: 1px solid var(--border-subtle);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
   }
 
   /* ── Cards ── */

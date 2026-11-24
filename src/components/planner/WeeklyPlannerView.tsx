@@ -1,8 +1,21 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useRoadmap } from '../../context/RoadmapContext';
 import { DailyTask } from '../../types/roadmap';
 import { TaskEditorModal } from '../common/TaskEditorModal';
 import { CalendarRange, ChevronLeft, ChevronRight, Plus, CheckCircle2, Clock, ShieldAlert, Edit3, Trash2, Target } from 'lucide-react';
+
+interface MilestoneVirtualTask {
+  id: string;
+  date: string;
+  title: string;
+  category: 'academic';
+  completed: boolean;
+  estimatedMinutes: number;
+  isExamTask: boolean;
+  isMilestone: true;
+  monthId: string;
+  weekIndex: number;
+}
 
 const getWeekDates = (offset: number) => {
   const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
@@ -26,7 +39,7 @@ const S = {
 };
 
 export const WeeklyPlannerView: React.FC = () => {
-  const { currentActiveMonth, profile, toggleMonthMilestone, dailyTasks, toggleDailyTask, addDailyTask, deleteDailyTask, setDailyTasks } = useRoadmap();
+  const { months, currentActiveMonth, profile, toggleMonthMilestone, dailyTasks, toggleDailyTask, addDailyTask, deleteDailyTask, setDailyTasks } = useRoadmap();
 
   const [weekOffset, setWeekOffset] = useState(0);
   const [quickAddDate, setQuickAddDate] = useState<string | null>(null);
@@ -39,6 +52,43 @@ export const WeeklyPlannerView: React.FC = () => {
   const todayStr = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' })).toISOString().split('T')[0];
   const weekDates = getWeekDates(weekOffset);
   const weekLabel = `${weekDates[0].monthShort} ${weekDates[0].dayNum} – ${weekDates[6].monthShort} ${weekDates[6].dayNum}`;
+
+  // Generate virtual milestone tasks from all roadmap months
+  const milestoneVirtualTasks = useMemo<MilestoneVirtualTask[]>(() => {
+    const result: MilestoneVirtualTask[] = [];
+    months.forEach(month => {
+      const monthStart = new Date(month.targetDate + 'T00:00:00');
+      if (isNaN(monthStart.getTime())) return;
+
+      month.weeklyMilestones.forEach((wm, weekIdx) => {
+        const weekOffset = (wm.week - 1) * 7;
+        const milestoneDate = new Date(monthStart);
+        milestoneDate.setDate(monthStart.getDate() + weekOffset);
+        const dateStr = milestoneDate.toISOString().split('T')[0];
+
+        result.push({
+          id: `milestone-${month.id}-${weekIdx}`,
+          date: dateStr,
+          title: wm.title,
+          category: 'academic',
+          completed: wm.completed,
+          estimatedMinutes: 60,
+          isExamTask: false,
+          isMilestone: true,
+          monthId: month.id,
+          weekIndex: weekIdx,
+        });
+      });
+    });
+    return result;
+  }, [months]);
+
+  // Merged list of all week items (manual + milestones)
+  const allWeekItems = useMemo(() => {
+    const manualTasks = dailyTasks.filter(t => weekDates.some(d => d.dateStr === t.date));
+    const milestoneTasks = milestoneVirtualTasks.filter(t => weekDates.some(d => d.dateStr === t.date));
+    return [...manualTasks, ...milestoneTasks];
+  }, [dailyTasks, milestoneVirtualTasks, weekDates]);
 
   const catColor: Record<string, string> = {
     'must-have': 'var(--cyan)',
@@ -63,7 +113,7 @@ export const WeeklyPlannerView: React.FC = () => {
             <h2 className="font-bold" style={{ fontSize: 20, color: 'var(--text-primary)', fontFamily: "'Space Grotesk', sans-serif" }}>Weekly Planner</h2>
           </div>
           <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
-            {currentActiveMonth.monthYear} · {profile.academicProtectionActive ? 'Exam Mode Active' : 'Normal Mode'}
+            {weekLabel} · {profile.academicProtectionActive ? 'Exam Mode Active' : 'Normal Mode'}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -81,9 +131,8 @@ export const WeeklyPlannerView: React.FC = () => {
 
       {/* Weekly Stats Bar */}
       {(() => {
-        const weekTasks = dailyTasks.filter(t => weekDates.some(d => d.dateStr === t.date));
-        const totalTasks = weekTasks.length;
-        const completedTasks = weekTasks.filter(t => t.completed).length;
+        const totalTasks = allWeekItems.length;
+        const completedTasks = allWeekItems.filter(t => t.completed).length;
         const pendingTasks = totalTasks - completedTasks;
         const completionPct = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
         return (
@@ -133,7 +182,9 @@ export const WeeklyPlannerView: React.FC = () => {
         <div className="grid grid-cols-7 gap-1.5">
           {weekDates.map(({ dateStr, dayName, dayNum, monthShort }) => {
             const dayTasks = dailyTasks.filter(t => t.date === dateStr);
-            const done = dayTasks.filter(t => t.completed).length;
+            const dayMilestones = milestoneVirtualTasks.filter(t => t.date === dateStr);
+            const allDayItems = [...dayTasks, ...dayMilestones];
+            const done = allDayItems.filter(t => t.completed).length;
             const isToday = dateStr === todayStr;
             const isAdding = quickAddDate === dateStr;
 
@@ -151,8 +202,8 @@ export const WeeklyPlannerView: React.FC = () => {
                   <div className="text-[9px]" style={{ color: 'var(--text-disabled)' }}>{monthShort}</div>
                   {dayTasks.length > 0 && (
                     <div className="text-[9px] font-mono font-semibold mt-0.5"
-                      style={{ color: done === dayTasks.length && dayTasks.length > 0 ? 'var(--teal)' : 'var(--text-disabled)' }}>
-                      {done}/{dayTasks.length}
+                      style={{ color: done === allDayItems.length && allDayItems.length > 0 ? 'var(--teal)' : 'var(--text-disabled)' }}>
+                      {done}/{allDayItems.length}
                     </div>
                   )}
                 </div>
@@ -180,6 +231,23 @@ export const WeeklyPlannerView: React.FC = () => {
                   {dayTasks.length > 3 && (
                     <div className="text-[9px]" style={{ color: 'var(--text-muted)' }}>+{dayTasks.length - 3} more</div>
                   )}
+                  {/* Milestone tasks from roadmap */}
+                  {dayMilestones.map(mt => (
+                    <div key={mt.id} className="flex items-start gap-1 group cursor-pointer"
+                      title={mt.title}>
+                      <button
+                        onClick={e => { e.stopPropagation(); toggleMonthMilestone(mt.monthId, mt.weekIndex, 0); }}
+                        className="mt-0.5 flex-shrink-0"
+                        style={{ color: mt.completed ? 'var(--amber)' : 'var(--text-disabled)' }}>
+                        <CheckCircle2 size={11} />
+                      </button>
+                      <span className="w-1.5 h-1.5 rounded-full flex-shrink-0 mt-1" style={{ background: 'var(--amber)' }} />
+                      <span className="text-[10px] leading-tight truncate"
+                        style={{ color: mt.completed ? 'var(--text-muted)' : 'var(--amber)', textDecoration: mt.completed ? 'line-through' : 'none' }}>
+                        {mt.title}
+                      </span>
+                    </div>
+                  ))}
                 </div>
 
                 {/* Add task */}

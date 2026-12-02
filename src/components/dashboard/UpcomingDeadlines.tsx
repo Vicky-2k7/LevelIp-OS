@@ -1,26 +1,135 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useRoadmap } from '../../context/RoadmapContext';
-import { Clock, ArrowRight } from 'lucide-react';
+import { CalendarEvent } from '../../types/roadmap';
+import { Clock, X, Trash2 } from 'lucide-react';
 import { Badge } from '../common/Badge';
 
-export const UpcomingDeadlines: React.FC = () => {
-  const { calendarEvents, profile, setCurrentView } = useRoadmap();
+// ─── Inline Event Edit Modal ──────────────────────────────────────────────────
+interface EventEditModalProps {
+  event: CalendarEvent;
+  onClose: () => void;
+  onSave: (id: string, updates: Partial<Omit<CalendarEvent, 'id'>>) => void;
+  onDelete: (id: string) => void;
+}
 
-  const today = new Date(
-    new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' })
+const categoryForType = (type: CalendarEvent['type']): CalendarEvent['category'] => {
+  if (type === 'exam') return 'academic';
+  if (type === 'career-milestone') return 'must-have';
+  if (type === 'project-deadline') return 'useful';
+  return 'optional';
+};
+
+const EventEditModal: React.FC<EventEditModalProps> = ({ event, onClose, onSave, onDelete }) => {
+  const [title, setTitle] = useState(event.title);
+  const [date, setDate] = useState(event.date);
+  const [type, setType] = useState<CalendarEvent['type']>(event.type);
+  const [description, setDescription] = useState(event.description ?? '');
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim() || !date) return;
+    onSave(event.id, {
+      title: title.trim(),
+      date,
+      type,
+      category: categoryForType(type),
+      description: description.trim() || undefined,
+    });
+    onClose();
+  };
+
+  return (
+    <div className="jarvis-modal-backdrop" onClick={onClose}>
+      <div className="jarvis-modal w-full max-w-md p-5 space-y-4" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center justify-between">
+          <div>
+            <div className="text-[10px] font-mono uppercase tracking-widest mb-0.5" style={{ color: 'var(--warn)' }}>
+              Edit Event
+            </div>
+            <h3 className="font-bold" style={{ color: 'var(--text-primary)', fontSize: 16, fontFamily: "'Space Grotesk', sans-serif" }}>
+              {event.title}
+            </h3>
+          </div>
+          <button onClick={onClose} style={{ color: 'var(--text-muted)' }}><X size={16} /></button>
+        </div>
+
+        <form onSubmit={handleSave} className="space-y-3.5">
+          <div>
+            <label className="block text-[11px] font-semibold uppercase mb-1.5" style={{ color: 'var(--text-muted)' }}>
+              Event Title
+            </label>
+            <input className="input" type="text" required value={title} onChange={e => setTitle(e.target.value)} autoFocus />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[11px] font-semibold uppercase mb-1.5" style={{ color: 'var(--text-muted)' }}>Date</label>
+              <input className="input" type="date" required value={date} onChange={e => setDate(e.target.value)} />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold uppercase mb-1.5" style={{ color: 'var(--text-muted)' }}>Type</label>
+              <select className="input" value={type} onChange={e => setType(e.target.value as CalendarEvent['type'])}>
+                <option value="exam">Exam</option>
+                <option value="career-milestone">Career Milestone</option>
+                <option value="project-deadline">Project Target</option>
+                <option value="research">Research</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold uppercase mb-1.5" style={{ color: 'var(--text-muted)' }}>Description</label>
+            <textarea
+              className="input" rows={3}
+              placeholder="Optional details..."
+              value={description}
+              onChange={e => setDescription(e.target.value)}
+              style={{ resize: 'vertical' }}
+            />
+          </div>
+
+          <div className="pt-1 flex items-center justify-between gap-2">
+            {confirmDelete ? (
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-semibold" style={{ color: 'var(--red)' }}>Delete this event?</span>
+                <button type="button" onClick={() => { onDelete(event.id); onClose(); }}
+                  className="btn btn-danger text-[11px]">Yes</button>
+                <button type="button" onClick={() => setConfirmDelete(false)} className="btn btn-ghost text-[11px]">No</button>
+              </div>
+            ) : (
+              <button type="button" onClick={() => setConfirmDelete(true)}
+                className="btn btn-ghost text-[12px]" style={{ color: 'var(--red)' }}>
+                <Trash2 size={13} /> Delete
+              </button>
+            )}
+            <div className="flex gap-2">
+              <button type="button" onClick={onClose} className="btn btn-ghost">Cancel</button>
+              <button type="submit" className="btn btn-primary">Save Changes</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
   );
+};
+
+// ─── Main Component ───────────────────────────────────────────────────────────
+export const UpcomingDeadlines: React.FC = () => {
+  const { calendarEvents, profile, setCurrentView, updateCalendarEvent, deleteCalendarEvent } = useRoadmap();
+  const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
+
+  const today = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
   today.setHours(0, 0, 0, 0);
 
   const upcoming = [...calendarEvents]
     .filter(e => {
-      // Exclude research events from the main career dashboard
       if (e.type === 'research') return false;
       return new Date(e.date + 'T00:00:00') >= today;
     })
     .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
     .slice(0, 5);
 
-  // Days to placement
   const placementDateMs = new Date(profile.placementSeasonStart).getTime();
   const daysToPlacement = Math.max(0, Math.ceil((placementDateMs - today.getTime()) / 86400000));
 
@@ -86,12 +195,13 @@ export const UpcomingDeadlines: React.FC = () => {
           return (
             <div
               key={evt.id}
-              onClick={() => setCurrentView('calendar')}
-              className="jarvis-card flex items-center gap-3 p-2 cursor-pointer"
+              onClick={() => setEditingEvent(evt)}
+              className="jarvis-card flex items-center gap-3 p-2 cursor-pointer transition-opacity hover:opacity-80"
               style={{
                 background: itemBg,
                 border: `1px solid ${itemBorder}30`,
               }}
+              title="Click to edit"
             >
               {/* Date block */}
               <div
@@ -135,6 +245,16 @@ export const UpcomingDeadlines: React.FC = () => {
           );
         })}
       </div>
+
+      {/* Inline event edit modal */}
+      {editingEvent && (
+        <EventEditModal
+          event={editingEvent}
+          onClose={() => setEditingEvent(null)}
+          onSave={(id, updates) => updateCalendarEvent(id, updates)}
+          onDelete={id => { deleteCalendarEvent(id); setEditingEvent(null); }}
+        />
+      )}
     </div>
   );
 };

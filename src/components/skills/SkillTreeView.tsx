@@ -314,12 +314,13 @@ export const SkillTreeView: React.FC = () => {
   return (
     <div className="space-y-5 w-full pb-16">
       {/* Header */}
-      <div className="rounded-lg p-5" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
+      <div className="jarvis-card p-5">
         <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
           <div>
             <div className="flex items-center gap-2.5 mb-1">
+              <div className="jarvis-active-dot" />
               <Network size={16} style={{ color: 'var(--accent)' }} />
-              <h2 className="font-bold" style={{ color: 'var(--text-primary)', fontSize: 20 }}>
+              <h2 className="font-bold" style={{ color: 'var(--text-primary)', fontSize: 20, fontFamily: "'Space Grotesk', sans-serif" }}>
                 Interactive Skill Tree
               </h2>
             </div>

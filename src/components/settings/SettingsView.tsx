@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useRoadmap } from '../../context/RoadmapContext';
-import { Settings, User, Download, Upload, RotateCcw, CheckCircle2, AlertTriangle, Sun, Moon, Monitor } from 'lucide-react';
+import { User, Download, Upload, RotateCcw, CheckCircle2, AlertTriangle, Sun, Moon, Monitor } from 'lucide-react';
 
 const Field: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
   <div>
@@ -65,12 +65,8 @@ export const SettingsView: React.FC = () => {
     { id: 'system', label: 'System', icon: Monitor },
   ] as const;
 
-  const S = {
-    card: {} as React.CSSProperties,
-  };
-
   return (
-    <div className="space-y-4 pb-8 max-w-2xl">
+    <div className="space-y-4 pb-8 max-w-2xl mx-auto w-full">
       <div>
         <h2 className="section-heading">Settings</h2>
         <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>Manage your profile, preferences, and data</p>
@@ -145,7 +141,7 @@ export const SettingsView: React.FC = () => {
       </form>
 
       {/* Data management */}
-      <div style={S.card} className="space-y-3">
+      <div className="jarvis-card p-4 space-y-3">
         <div className="flex items-center gap-2 mb-1">
           <Download size={14} style={{ color: 'var(--accent)' }} />
           <span className="font-semibold text-[13px]" style={{ color: 'var(--text-primary)' }}>Data Management</span>
@@ -181,10 +177,10 @@ export const SettingsView: React.FC = () => {
 
       {/* Reset confirmation modal */}
       {resetOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(4px)' }}>
-          <div className="rounded-xl p-5 w-full max-w-sm space-y-3" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border)' }}>
+        <div className="jarvis-modal-backdrop" onClick={() => setResetOpen(false)}>
+          <div className="jarvis-modal p-5 w-full max-w-sm space-y-3" onClick={e => e.stopPropagation()}>
             <div className="flex items-center gap-2">
-              <AlertTriangle size={16} style={{ color: '#EF4444' }} />
+              <AlertTriangle size={16} style={{ color: 'var(--red)' }} />
               <h3 className="font-semibold text-[14px]" style={{ color: 'var(--text-primary)' }}>Reset All Data?</h3>
             </div>
             <p className="text-[12px]" style={{ color: 'var(--text-secondary)' }}>

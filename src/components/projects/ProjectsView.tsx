@@ -31,12 +31,13 @@ export const ProjectsView: React.FC = () => {
   return (
     <div className="space-y-5 w-full pb-16">
       {/* Header */}
-      <div className="rounded-lg p-5" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
+      <div className="jarvis-card p-5">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2.5 mb-1">
+              <div className="jarvis-active-dot" />
               <FolderGit2 size={18} style={{ color: 'var(--accent)' }} />
-              <h2 className="font-bold" style={{ color: 'var(--text-primary)', fontSize: 22 }}>Personal Portfolio Projects</h2>
+              <h2 className="font-bold" style={{ color: 'var(--text-primary)', fontSize: 20, fontFamily: "'Space Grotesk', sans-serif" }}>Personal Portfolio Projects</h2>
             </div>
             <p style={{ color: 'var(--text-secondary)', fontSize: 13, lineHeight: 1.6, maxWidth: 540 }}>
               Curated portfolio projects unlocked progressively as prerequisite courses finish.

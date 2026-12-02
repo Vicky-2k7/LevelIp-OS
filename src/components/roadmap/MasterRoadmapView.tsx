@@ -3,15 +3,18 @@ import { useRoadmap } from '../../context/RoadmapContext';
 import { RoadmapMonth, PhaseId, SkillCategory, SkillStatus } from '../../types/roadmap';
 import { Badge } from '../common/Badge';
 import { ProgressBar } from '../common/ProgressBar';
+import { MilestoneEditModal } from '../common/MilestoneEditModal';
 import { ScheduleShiftModal } from './ScheduleShiftModal';
 import {
   Compass,
   CheckCircle,
+  CheckCircle2,
   Clock,
   ChevronDown,
   ChevronUp,
   FolderGit2,
   HelpCircle,
+  Edit3,
 } from 'lucide-react';
 
 const PHASES_INFO: Record<PhaseId, { title: string; timeline: string; objective: string }> = {
@@ -63,11 +66,16 @@ const PHASES_INFO: Record<PhaseId, { title: string; timeline: string; objective:
 };
 
 export const MasterRoadmapView: React.FC = () => {
-  const { months, updateMonthStatus, toggleMonthMilestone } = useRoadmap();
+  const { months, updateMonthStatus, toggleMonthMilestone, updateMonthMilestone } = useRoadmap();
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [selectedPhase, setSelectedPhase] = useState<string>('all');
   const [expandedMonthId, setExpandedMonthId] = useState<string | null>('month-2026-10');
   const [shiftingMonth, setShiftingMonth] = useState<RoadmapMonth | null>(null);
+  const [editingMilestone, setEditingMilestone] = useState<{
+    monthId: string;
+    weekIndex: number;
+    milestone: { week: number; title: string; completed: boolean; tasks: string[] };
+  } | null>(null);
 
   const filteredMonths = months.filter(m => {
     const matchCategory = selectedCategory === 'all' || m.skillCategory === selectedCategory;
@@ -90,12 +98,13 @@ export const MasterRoadmapView: React.FC = () => {
   return (
     <div className="space-y-5 w-full pb-16">
       {/* Header & Vision Statement */}
-      <div className="rounded-lg p-5" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
+      <div className="jarvis-card p-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2.5 mb-1">
+              <div className="jarvis-active-dot" />
               <Compass size={18} style={{ color: 'var(--accent)' }} />
-              <h2 className="font-bold" style={{ color: 'var(--text-primary)', fontSize: 22 }}>Master Career Roadmap</h2>
+              <h2 className="font-bold" style={{ color: 'var(--text-primary)', fontSize: 20, fontFamily: "'Space Grotesk', sans-serif" }}>Master Career Roadmap</h2>
             </div>
             <p style={{ color: 'var(--text-secondary)', fontSize: 13, lineHeight: 1.6 }}>
               Strict Principle: <strong style={{ color: 'var(--accent)' }}>One Major Skill At A Time</strong>.
@@ -368,21 +377,32 @@ export const MasterRoadmapView: React.FC = () => {
                       {month.weeklyMilestones.map((wm, wIdx) => (
                         <div
                           key={wIdx}
-                          onClick={() => toggleMonthMilestone(month.id, wIdx, 0)}
+                          onClick={() => setEditingMilestone({ monthId: month.id, weekIndex: wIdx, milestone: wm })}
                           className="p-3 rounded-lg cursor-pointer transition-all"
                           style={{
                             background: wm.completed ? 'var(--accent-dim)' : 'var(--bg-card)',
                             border: `1px solid ${wm.completed ? 'var(--border-accent)' : 'var(--border-subtle)'}`,
                             color: wm.completed ? 'var(--text-primary)' : 'var(--text-secondary)',
                           }}
+                          title="Click to edit milestone"
                         >
                           <div className="flex items-center justify-between mb-1.5">
                             <span className="font-mono text-[10px] font-bold" style={{ color: 'var(--text-muted)' }}>
                               Week {wm.week}
                             </span>
-                            <span className="text-[10px] font-mono font-semibold" style={{ color: wm.completed ? 'var(--accent)' : 'var(--text-muted)' }}>
-                              {wm.completed ? '✓' : '○'}
-                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                onClick={e => { e.stopPropagation(); toggleMonthMilestone(month.id, wIdx, 0); }}
+                                className="p-0.5 rounded transition-opacity hover:opacity-80"
+                                style={{ color: wm.completed ? 'var(--accent)' : 'var(--text-disabled)' }}
+                                title={wm.completed ? 'Mark pending' : 'Mark complete'}
+                              >
+                                <CheckCircle2 size={12} />
+                              </button>
+                              <span className="p-0.5 rounded" style={{ color: 'var(--text-muted)' }} title="Edit milestone">
+                                <Edit3 size={11} />
+                              </span>
+                            </div>
                           </div>
                           <p className="text-xs font-semibold leading-snug line-clamp-2" style={{ color: 'var(--text-primary)' }}>
                             {wm.title}
@@ -425,6 +445,17 @@ export const MasterRoadmapView: React.FC = () => {
         <ScheduleShiftModal
           month={shiftingMonth}
           onClose={() => setShiftingMonth(null)}
+        />
+      )}
+
+      {/* Milestone Edit Modal */}
+      {editingMilestone && (
+        <MilestoneEditModal
+          monthId={editingMilestone.monthId}
+          weekIndex={editingMilestone.weekIndex}
+          milestone={editingMilestone.milestone}
+          onClose={() => setEditingMilestone(null)}
+          onSave={updateMonthMilestone}
         />
       )}
     </div>

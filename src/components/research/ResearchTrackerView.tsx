@@ -1,937 +1,1039 @@
-import React, { useState, useEffect } from 'react';
-import { useRoadmap } from '../../context/RoadmapContext';
+import React, { useMemo, useState } from 'react';
 import {
-  FileText,
-  Calendar,
-  User,
-  Plus,
-  Edit3,
-  Trash2,
-  Check,
-  X,
-  Clock,
   BookOpen,
-  ChevronRight,
-  MessageSquare,
-  Link,
+  Calendar,
+  Check,
+  CheckCircle2,
+  Circle,
+  Clock,
+  Code2,
+  Compass,
+  Cpu,
+  Edit3,
+  Layers,
+  Target,
+  X,
 } from 'lucide-react';
-import { Badge } from '../common/Badge';
+import { isValidDDMMYYYY } from './researchDateUtils';
+import { TRACK_B_STATUSES } from './researchData';
+import { useResearchCommandStore } from './researchStore';
+import {
+  MonthlyStage,
+  TrackBStatus,
+  TrackCGroup,
+  TrackKey,
+  WeeklyPlanItem,
+} from './researchTypes';
+import { MonthlyStageModal } from './MonthlyStageModal';
+import { WeeklyTasksModal } from './WeeklyTasksModal';
+import { LiteratureGapTab } from './LiteratureGapTab';
 
-// ─── Literature Review Types ───────────────────────────────────────────────
+type MainTab = 'command' | 'literature';
 
-const LIT_REVIEW_KEY = 'levelup_lit_review_v1';
-
-type Relevance = 'High' | 'Medium' | 'Low';
-
-interface LitPaper {
-  id: string;
-  title: string;
-  authors: string;
-  year: string;
-  notes: string;
-  relevance: Relevance;
-}
-
-// ─── Helpers ────────────────────────────────────────────────────────────────
-
-const today = () => new Date().toISOString().split('T')[0];
-
-const cycleStatus = (
-  current: 'pending' | 'in-progress' | 'completed'
-): 'pending' | 'in-progress' | 'completed' => {
-  if (current === 'pending') return 'in-progress';
-  if (current === 'in-progress') return 'completed';
-  return 'pending';
+const trackBStyle = (st: TrackBStatus): React.CSSProperties => {
+  if (st === 'Completed') return { background: 'var(--teal-dim)', color: 'var(--teal)', border: '1px solid var(--border-teal)' };
+  if (st === 'Currently learning') return { background: 'var(--cyan-dim)', color: 'var(--cyan)', border: '1px solid var(--border-accent)' };
+  if (st === 'Needs revision') return { background: 'var(--amber-dim)', color: 'var(--amber)', border: '1px solid rgba(255,176,32,0.35)' };
+  return { background: 'var(--bg-card)', color: 'var(--text-muted)', border: '1px solid var(--border)' };
 };
 
-const statusCSSProps = (status: 'pending' | 'in-progress' | 'completed'): React.CSSProperties => {
-  if (status === 'completed')
-    return { background: 'rgba(139,92,246,0.15)', border: '1px solid rgba(139,92,246,0.4)', color: 'rgba(196,181,253,1)' };
-  if (status === 'in-progress')
-    return { background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.35)', color: 'rgba(252,211,77,1)' };
-  return { background: 'var(--bg-elevated)', border: '1px solid var(--border)', color: 'var(--text-muted)' };
+const monthStatusStyle = (st: MonthlyStage['status']) => {
+  if (st === 'completed') return { color: 'var(--teal)', bg: 'var(--teal-dim)', border: 'var(--border-teal)', label: 'Completed' };
+  if (st === 'active') return { color: 'var(--cyan)', bg: 'var(--cyan-dim)', border: 'var(--border-accent)', label: 'Active' };
+  return { color: 'var(--text-muted)', bg: 'var(--bg-elevated)', border: 'var(--border-subtle)', label: 'Upcoming' };
 };
 
-const statusDotColor = (status: 'pending' | 'in-progress' | 'completed'): string => {
-  if (status === 'completed') return 'var(--violet)';
-  if (status === 'in-progress') return 'var(--warn)';
-  return 'var(--border)';
-};
-
-const statusLabelColor = (status: 'pending' | 'in-progress' | 'completed'): string => {
-  if (status === 'completed') return 'rgba(196,181,253,1)';
-  if (status === 'in-progress') return 'rgba(252,211,77,1)';
-  return 'var(--text-muted)';
-};
-
-const statusLabel = (status: 'pending' | 'in-progress' | 'completed') => {
-  if (status === 'completed') return 'Done';
-  if (status === 'in-progress') return 'In Progress';
-  return 'Pending';
-};
-
-const relevanceCSSProps = (rel: Relevance): React.CSSProperties => {
-  if (rel === 'High')
-    return { color: 'rgba(196,181,253,1)', background: 'rgba(139,92,246,0.12)', border: '1px solid rgba(139,92,246,0.25)' };
-  if (rel === 'Medium')
-    return { color: 'rgba(252,211,77,1)', background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.25)' };
-  return { color: 'var(--text-muted)', background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' };
-};
-
-const inputStyle: React.CSSProperties = {
-  width: '100%',
-  background: 'var(--bg-elevated)',
-  border: '1px solid var(--border)',
-  borderRadius: 8,
-  padding: '8px 12px',
-  fontSize: 13,
-  color: 'var(--text-primary)',
-  outline: 'none',
-};
-
-const textareaStyle: React.CSSProperties = {
-  width: '100%',
-  background: 'var(--bg-elevated)',
-  border: '1px solid var(--border)',
-  borderRadius: 8,
-  padding: '8px 12px',
-  fontSize: 13,
-  color: 'var(--text-primary)',
-  outline: 'none',
-  resize: 'none',
-  lineHeight: 1.6,
-};
-
-// ═══════════════════════════════════════════════════════════════════════════
-// Main Component
-// ═══════════════════════════════════════════════════════════════════════════
+const TRACK_C_GROUPS: TrackCGroup[] = [
+  'Environment and tools',
+  'Data handling',
+  'Machine Learning and Deep Learning',
+  'Research implementation',
+];
 
 export const ResearchTrackerView: React.FC = () => {
-  const { research, setResearch, updateResearchStage, addResearchNote } = useRoadmap();
+  const {
+    state,
+    metrics,
+    updateMeta,
+    updateMonth,
+    toggleMonthMilestone,
+    carryUnfinishedMonthTasks,
+    toggleTrackATask,
+    setTrackBStatus,
+    toggleTrackCTask,
+    updateDailyTrackSlot,
+    updateWeeklyTask,
+    addWeeklyTask,
+    deleteWeeklyTask,
+    carryWeeklyTaskToWeek,
+    updatePaper,
+    clearPaperSlot,
+    upsertGap,
+    deleteGap,
+  } = useResearchCommandStore();
 
-  // ── Paper Overview edit state ──────────────────────────────────────────
-  const [editingOverview, setEditingOverview] = useState(false);
-  const [overviewDraft, setOverviewDraft] = useState({
-    title: research.title,
-    abstract: research.abstract,
-    advisor: research.advisor,
-    targetVenue: research.targetVenue,
-    submissionDeadline: research.submissionDeadline,
-    field: research.field,
-  });
+  const [activeTab, setActiveTab] = useState<MainTab>('command');
+  const [editProjectOpen, setEditProjectOpen] = useState(false);
+  const [metaDraft, setMetaDraft] = useState(state.meta);
+  const [recalcWeeks, setRecalcWeeks] = useState(false);
+  const [metaErr, setMetaErr] = useState('');
 
-  // ── Stage notes edit state ─────────────────────────────────────────────
-  const [editingStageIdx, setEditingStageIdx] = useState<number | null>(null);
-  const [stageDraft, setStageDraft] = useState<{ notes: string; dueDate: string }>({
-    notes: '',
-    dueDate: '',
-  });
+  const [selectedMonthId, setSelectedMonthId] = useState<string | null>(null);
+  const [selectedWeekNum, setSelectedWeekNum] = useState<number | null>(null);
+  const [weekMonthFilter, setWeekMonthFilter] = useState<number | 'all'>(
+    metrics.activeMonth?.monthNumber || 1
+  );
 
-  // ── Literature Review state ────────────────────────────────────────────
-  const [litPapers, setLitPapers] = useState<LitPaper[]>(() => {
-    try {
-      const saved = localStorage.getItem(LIT_REVIEW_KEY);
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
+  const selectedMonth = state.months.find(m => m.id === selectedMonthId) || null;
+  const selectedWeek: WeeklyPlanItem | null =
+    selectedWeekNum !== null
+      ? state.weeks.find(w => w.weekNumber === selectedWeekNum) || null
+      : null;
+
+  const visibleWeeks = useMemo(
+    () =>
+      weekMonthFilter === 'all'
+        ? state.weeks
+        : state.weeks.filter(w => w.monthNumber === weekMonthFilter),
+    [state.weeks, weekMonthFilter]
+  );
+
+  const trackBById = useMemo(() => {
+    const map = new Map<string, typeof state.trackB[number]>();
+    state.trackB.forEach(t => map.set(t.id, t));
+    return map;
+  }, [state.trackB]);
+
+  const openEditProject = () => {
+    setMetaDraft(state.meta);
+    setRecalcWeeks(false);
+    setMetaErr('');
+    setEditProjectOpen(true);
+  };
+
+  const handleSaveMeta = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!metaDraft.title.trim()) return;
+    if (!isValidDDMMYYYY(metaDraft.startDate) || !isValidDDMMYYYY(metaDraft.deadlineDate)) {
+      setMetaErr('Both dates must use strict DD-MM-YYYY format (e.g. 10-12-2026).');
+      return;
     }
-  });
-  const [showAddLit, setShowAddLit] = useState(false);
-  const [litDraft, setLitDraft] = useState<Omit<LitPaper, 'id'>>({
-    title: '',
-    authors: '',
-    year: '',
-    notes: '',
-    relevance: 'Medium',
-  });
-
-  // ── Advisor Notes state ────────────────────────────────────────────────
-  const [newNoteContent, setNewNoteContent] = useState('');
-  const [newNoteDate, setNewNoteDate] = useState(today());
-  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
-  const [noteDraft, setNoteDraft] = useState('');
-
-  // ── Persist lit review ─────────────────────────────────────────────────
-  useEffect(() => {
-    localStorage.setItem(LIT_REVIEW_KEY, JSON.stringify(litPapers));
-    setResearch(prev => ({ ...prev, referencesCount: litPapers.length }));
-  }, [litPapers]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // ── Computed ───────────────────────────────────────────────────────────
-  const completedStages = research.stages.filter(s => s.status === 'completed').length;
-  const inProgressStages = research.stages.filter(s => s.status === 'in-progress').length;
-  const progressPercent = Math.round((completedStages / research.stages.length) * 100);
-
-  // ── Overview handlers ──────────────────────────────────────────────────
-  const handleOpenOverviewEdit = () => {
-    setOverviewDraft({
-      title: research.title,
-      abstract: research.abstract,
-      advisor: research.advisor,
-      targetVenue: research.targetVenue,
-      submissionDeadline: research.submissionDeadline,
-      field: research.field,
-    });
-    setEditingOverview(true);
+    setMetaErr('');
+    updateMeta(
+      {
+        ...metaDraft,
+        title: metaDraft.title.trim(),
+        startDate: metaDraft.startDate.trim(),
+        deadlineDate: metaDraft.deadlineDate.trim(),
+        supervisor: metaDraft.supervisor.trim(),
+        targetVenue: metaDraft.targetVenue.trim(),
+      },
+      recalcWeeks
+    );
+    setEditProjectOpen(false);
   };
 
-  const handleSaveOverview = () => {
-    setResearch(prev => ({ ...prev, ...overviewDraft }));
-    setEditingOverview(false);
-  };
+  const gapSummary = useMemo(() => {
+    if (metrics.finalGapSelected) return 'Final gap selected';
+    if (metrics.verifiedGapCount > 0) return `${metrics.verifiedGapCount} verified`;
+    if (state.gaps.length > 0) return `${state.gaps.length} candidate${state.gaps.length > 1 ? 's' : ''}`;
+    return 'None yet';
+  }, [metrics.finalGapSelected, metrics.verifiedGapCount, state.gaps.length]);
 
-  // ── Stage handlers ─────────────────────────────────────────────────────
-  const handleCycleStage = (idx: number) => {
-    if (editingStageIdx === idx) return;
-    updateResearchStage(idx, cycleStatus(research.stages[idx].status));
-  };
+  const dailyTrackRows: { key: TrackKey; label: string; color: string }[] = [
+    { key: 'papers', label: 'Research Papers & Writing', color: 'var(--violet)' },
+    { key: 'learning', label: 'Technical Learning', color: 'var(--cyan)' },
+    { key: 'building', label: 'Practical Building', color: 'var(--teal)' },
+  ];
 
-  const handleOpenStageEdit = (idx: number) => {
-    setStageDraft({
-      notes: research.stages[idx].notes ?? '',
-      dueDate: research.stages[idx].dueDate,
-    });
-    setEditingStageIdx(idx);
-  };
+  const daysColor =
+    metrics.daysRemaining < 0
+      ? 'var(--red)'
+      : metrics.daysRemaining <= 30
+      ? 'var(--amber)'
+      : 'var(--cyan)';
 
-  const handleSaveStageEdit = (idx: number) => {
-    setResearch(prev => {
-      const updatedStages = [...prev.stages];
-      updatedStages[idx] = {
-        ...updatedStages[idx],
-        notes: stageDraft.notes,
-        dueDate: stageDraft.dueDate,
-      };
-      return { ...prev, stages: updatedStages };
-    });
-    setEditingStageIdx(null);
-  };
-
-  // ── Literature Review handlers ─────────────────────────────────────────
-  const handleAddLitPaper = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!litDraft.title.trim()) return;
-    const newPaper: LitPaper = { ...litDraft, id: `lit-${Date.now()}` };
-    setLitPapers(prev => [newPaper, ...prev]);
-    setLitDraft({ title: '', authors: '', year: '', notes: '', relevance: 'Medium' });
-    setShowAddLit(false);
-  };
-
-  const handleDeleteLitPaper = (id: string) => {
-    setLitPapers(prev => prev.filter(p => p.id !== id));
-  };
-
-  // ── Advisor Notes handlers ─────────────────────────────────────────────
-  const handleAddNote = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newNoteContent.trim()) return;
-    setResearch(prev => ({
-      ...prev,
-      notes: [
-        { id: `rn-${Date.now()}`, date: newNoteDate, content: newNoteContent.trim() },
-        ...prev.notes,
-      ],
-    }));
-    setNewNoteContent('');
-    setNewNoteDate(today());
-  };
-
-  const handleOpenNoteEdit = (id: string, content: string) => {
-    setEditingNoteId(id);
-    setNoteDraft(content);
-  };
-
-  const handleSaveNoteEdit = (id: string) => {
-    setResearch(prev => ({
-      ...prev,
-      notes: prev.notes.map(n => (n.id === id ? { ...n, content: noteDraft } : n)),
-    }));
-    setEditingNoteId(null);
-  };
-
-  const handleDeleteNote = (id: string) => {
-    setResearch(prev => ({ ...prev, notes: prev.notes.filter(n => n.id !== id) }));
-  };
-
-  // ═══════════════════════════════════════════════════════════════════════
-  // Render
-  // ═══════════════════════════════════════════════════════════════════════
   return (
-    <div className="space-y-6 w-full pb-16">
-
-      {/* ── Header ──────────────────────────────────────────────────────── */}
-      <div
-        className="rounded-2xl p-6 sm:p-7"
-        style={{ border: '1px solid var(--border-subtle)', background: 'var(--bg-card)' }}
-      >
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2.5">
-              <FileText className="w-7 h-7" style={{ color: 'var(--violet)' }} />
-              <h2 style={{ color: 'var(--text-primary)', fontSize: 26, fontWeight: 700 }}>
-                Academic Research Tracker
-              </h2>
-            </div>
-            <p
-              className="mt-2 max-w-2xl leading-relaxed"
-              style={{ color: 'var(--text-secondary)', fontSize: 13 }}
-            >
-              Dedicated tracker for your academic research obligation — strictly separate from personal software portfolio projects.
-            </p>
-          </div>
-
-          {/* Overall progress */}
-          <div className="shrink-0 flex flex-col items-end gap-2">
-            <div
-              className="flex items-center gap-2.5 font-mono text-xs sm:text-sm px-4 py-2.5 rounded-xl"
-              style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)', color: 'var(--violet)' }}
-            >
-              <span>Overall Progress:</span>
-              <span className="font-bold text-base">{progressPercent}%</span>
-            </div>
-            <div
-              className="w-48 h-1.5 rounded-full overflow-hidden"
-              style={{ background: 'var(--border)' }}
-            >
-              <div
-                className="h-full rounded-full transition-all duration-700"
-                style={{ width: `${progressPercent}%`, background: 'linear-gradient(to right, var(--violet), rgba(139,92,246,0.6))' }}
-              />
-            </div>
-            <p className="font-mono" style={{ color: 'var(--text-muted)', fontSize: 11 }}>
-              {completedStages} completed · {inProgressStages} in progress · {research.stages.length - completedStages - inProgressStages} pending
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* ── Paper Overview Card ──────────────────────────────────────────── */}
-      <div
-        className="rounded-2xl p-6 sm:p-7 space-y-4"
-        style={{
-          border: '1px solid rgba(139,92,246,0.3)',
-          background: 'linear-gradient(135deg, var(--bg-card) 0%, rgba(139,92,246,0.04) 100%)',
-        }}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Badge category="optional">Academic Research Commitment</Badge>
-          <button
-            onClick={editingOverview ? handleSaveOverview : handleOpenOverviewEdit}
-            className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors"
-            style={
-              editingOverview
-                ? { background: 'var(--violet)', border: '1px solid var(--violet)', color: '#fff' }
-                : { background: 'var(--bg-elevated)', border: '1px solid var(--border)', color: 'var(--text-secondary)' }
-            }
-          >
-            {editingOverview ? (
-              <><Check className="w-3.5 h-3.5" /> Save Paper Info</>
-            ) : (
-              <><Edit3 className="w-3.5 h-3.5" /> Edit Paper Info</>
-            )}
-          </button>
-        </div>
-
-        {editingOverview ? (
-          /* Edit mode */
-          <div className="space-y-3">
-            <div>
-              <label className="block text-xs font-mono mb-1" style={{ color: 'var(--text-muted)' }}>Title</label>
-              <input
-                type="text"
-                value={overviewDraft.title}
-                onChange={e => setOverviewDraft(d => ({ ...d, title: e.target.value }))}
-                style={inputStyle}
-                placeholder="Paper title…"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-mono mb-1" style={{ color: 'var(--text-muted)' }}>Field / Domain</label>
-              <input
-                type="text"
-                value={overviewDraft.field}
-                onChange={e => setOverviewDraft(d => ({ ...d, field: e.target.value }))}
-                style={inputStyle}
-                placeholder="e.g. Machine Learning, NLP…"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-mono mb-1" style={{ color: 'var(--text-muted)' }}>Abstract</label>
-              <textarea
-                rows={4}
-                value={overviewDraft.abstract}
-                onChange={e => setOverviewDraft(d => ({ ...d, abstract: e.target.value }))}
-                style={textareaStyle}
-                placeholder="Abstract summary…"
-              />
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-xs font-mono mb-1" style={{ color: 'var(--text-muted)' }}>Advisor / Supervisor</label>
-                <input
-                  type="text"
-                  value={overviewDraft.advisor}
-                  onChange={e => setOverviewDraft(d => ({ ...d, advisor: e.target.value }))}
-                  style={inputStyle}
-                  placeholder="Dr. Name…"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-mono mb-1" style={{ color: 'var(--text-muted)' }}>Target Venue</label>
-                <input
-                  type="text"
-                  value={overviewDraft.targetVenue}
-                  onChange={e => setOverviewDraft(d => ({ ...d, targetVenue: e.target.value }))}
-                  style={inputStyle}
-                  placeholder="Conference / Journal…"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-mono mb-1" style={{ color: 'var(--text-muted)' }}>Submission Deadline</label>
-                <input
-                  type="date"
-                  value={overviewDraft.submissionDeadline}
-                  onChange={e => setOverviewDraft(d => ({ ...d, submissionDeadline: e.target.value }))}
-                  style={inputStyle}
-                />
-              </div>
-            </div>
-            <div className="flex gap-2 pt-1">
-              <button
-                onClick={handleSaveOverview}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-bold transition-colors"
-                style={{ background: 'var(--violet)', color: '#fff' }}
+    <div className="space-y-4 w-full pb-12">
+      {/* ══════════════════════════════════════════════════════════════════ */}
+      {/* 1 & 2 — SIMPLIFIED JARVIS CONTROL CENTRE HEADER                   */}
+      {/* ══════════════════════════════════════════════════════════════════ */}
+      <div className="jarvis-card-accent p-4 relative overflow-hidden">
+        <div
+          className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3"
+          style={{ borderBottom: '1px solid var(--border-subtle)' }}
+        >
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2 mb-1">
+              <div className="jarvis-active-dot" />
+              <span
+                className="font-mono text-[10px] font-bold uppercase tracking-widest"
+                style={{ color: 'var(--cyan)' }}
               >
-                <Check className="w-4 h-4" /> Save
-              </button>
-              <button
-                onClick={() => setEditingOverview(false)}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold transition-colors"
-                style={{ background: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
-              >
-                <X className="w-4 h-4" /> Cancel
-              </button>
-            </div>
-          </div>
-        ) : (
-          /* View mode */
-          <>
-            <div>
-              <h3 style={{ color: 'var(--text-primary)', fontSize: 22, fontWeight: 700, lineHeight: 1.3 }}>
-                {research.title}
-              </h3>
-              <p className="font-mono mt-1 font-medium" style={{ color: 'rgba(196,181,253,1)', fontSize: 12 }}>
-                {research.field}
-              </p>
-            </div>
-
-            <div
-              className="p-4 rounded-xl"
-              style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)', color: 'var(--text-secondary)', fontSize: 13 }}
-            >
-              <span className="font-mono uppercase block mb-1" style={{ color: 'var(--text-muted)', fontSize: 11, fontWeight: 600 }}>
-                Abstract:
+                JARVIS Academic Research Control Centre
               </span>
-              {research.abstract}
+              <span
+                className="badge"
+                style={{
+                  background: 'var(--bg-elevated)',
+                  color: 'var(--ice)',
+                  border: '1px solid var(--border)',
+                }}
+              >
+                {state.meta.startDate} → {state.meta.deadlineDate}
+              </span>
             </div>
-
-            <div
-              className="flex flex-wrap items-center justify-between gap-4 pt-3"
-              style={{ borderTop: '1px solid var(--border-subtle)', fontSize: 12, color: 'var(--text-secondary)' }}
+            <h1
+              className="font-bold leading-snug"
+              style={{
+                fontSize: 18,
+                color: 'var(--text-primary)',
+                fontFamily: "'Space Grotesk', sans-serif",
+              }}
             >
-              <div className="flex items-center gap-2">
-                <User className="w-4 h-4" style={{ color: 'var(--text-muted)' }} />
-                <span>
-                  Supervisor:{' '}
-                  <strong style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{research.advisor}</strong>
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Link className="w-4 h-4" style={{ color: 'var(--text-muted)' }} />
-                <span>
-                  Target Venue:{' '}
-                  <strong style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{research.targetVenue}</strong>
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Calendar className="w-4 h-4" style={{ color: 'var(--violet)' }} />
-                <span>
-                  Deadline:{' '}
-                  <strong style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{research.submissionDeadline}</strong>
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <BookOpen className="w-4 h-4" style={{ color: 'var(--violet)' }} />
-                <span>
-                  <strong style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{research.referencesCount}</strong> References
-                </span>
-              </div>
+              {state.meta.title}
+            </h1>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={openEditProject}
+              className="btn btn-secondary"
+              style={{ fontSize: 11 }}
+            >
+              <Edit3 size={12} /> Edit Dates &amp; Info
+            </button>
+          </div>
+        </div>
+
+        {/* 7 Essential Readouts Only */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 pt-3">
+          <div className="p-2.5 rounded-lg" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
+            <div className="text-[10px] font-mono uppercase" style={{ color: 'var(--text-muted)' }}>Days Remaining</div>
+            <div className="font-mono font-bold text-[18px] mt-0.5" style={{ color: daysColor }}>
+              {metrics.daysRemaining >= 0 ? `${metrics.daysRemaining}d` : `${Math.abs(metrics.daysRemaining)}d over`}
             </div>
-          </>
-        )}
+            <div className="text-[10px] font-mono" style={{ color: 'var(--text-muted)' }}>
+              Due {state.meta.deadlineDate}
+            </div>
+          </div>
+
+          <div className="p-2.5 rounded-lg" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
+            <div className="text-[10px] font-mono uppercase" style={{ color: 'var(--text-muted)' }}>Overall Progress</div>
+            <div className="font-mono font-bold text-[18px] mt-0.5" style={{ color: 'var(--cyan)' }}>
+              {metrics.overallPct}%
+            </div>
+            <div className="progress-bar-track mt-1">
+              <div className="progress-bar-fill" style={{ width: `${metrics.overallPct}%`, background: 'var(--cyan)' }} />
+            </div>
+          </div>
+
+          <div className="p-2.5 rounded-lg col-span-2 sm:col-span-1 lg:col-span-2" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
+            <div className="text-[10px] font-mono uppercase" style={{ color: 'var(--text-muted)' }}>Current Roadmap Stage</div>
+            <div className="text-[12px] font-semibold mt-0.5 line-clamp-1" style={{ color: 'var(--text-primary)' }}>
+              {metrics.activeMonth?.title}
+            </div>
+            <div className="text-[10px] font-mono mt-0.5" style={{ color: 'var(--cyan)' }}>
+              {metrics.activeMonth?.startDate} → {metrics.activeMonth?.endDate}
+            </div>
+          </div>
+
+          <div className="p-2.5 rounded-lg" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
+            <div className="text-[10px] font-mono uppercase" style={{ color: 'var(--text-muted)' }}>Papers Screened</div>
+            <div className="font-mono font-bold text-[18px] mt-0.5" style={{ color: 'var(--violet)' }}>
+              {metrics.papersScreened} <span className="text-[12px]" style={{ color: 'var(--text-muted)' }}>/ 15</span>
+            </div>
+            <div className="text-[10px] font-mono" style={{ color: 'var(--text-muted)' }}>
+              {metrics.screeningPct}% screened
+            </div>
+          </div>
+
+          <div className="p-2.5 rounded-lg" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
+            <div className="text-[10px] font-mono uppercase" style={{ color: 'var(--text-muted)' }}>Daily Research Hours</div>
+            <div className="font-mono font-bold text-[18px] mt-0.5" style={{ color: 'var(--teal)' }}>
+              {metrics.dailyHoursCompleted} <span className="text-[12px]" style={{ color: 'var(--text-muted)' }}>/ {state.meta.dailyMaxHours}h</span>
+            </div>
+            <div className="text-[10px] font-mono" style={{ color: 'var(--text-muted)' }}>
+              Today ({metrics.todayStr})
+            </div>
+          </div>
+        </div>
       </div>
 
-      {/* ── Stages Pipeline ──────────────────────────────────────────────── */}
-      <div
-        className="rounded-2xl p-6 sm:p-7 space-y-5"
-        style={{ border: '1px solid var(--border-subtle)', background: 'var(--bg-card)' }}
-      >
-        <div className="flex items-center justify-between">
-          <h3 className="flex items-center gap-2" style={{ color: 'var(--text-primary)', fontSize: 17, fontWeight: 700 }}>
-            <ChevronRight className="w-5 h-5" style={{ color: 'var(--violet)' }} />
-            Research Milestones Pipeline
-          </h3>
-          <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>Click stage to cycle status</span>
-        </div>
+      {/* ── Crisp 2-Tab Navigation ───────────────────────────────────────── */}
+      <div className="flex items-center gap-2">
+        <button
+          onClick={() => setActiveTab('command')}
+          className="flex items-center gap-2 px-3.5 py-2 rounded-lg text-[12px] font-semibold transition-all"
+          style={{
+            background: activeTab === 'command' ? 'var(--cyan-dim)' : 'var(--bg-card)',
+            border: `1px solid ${activeTab === 'command' ? 'var(--cyan)' : 'var(--border-subtle)'}`,
+            color: activeTab === 'command' ? 'var(--cyan)' : 'var(--text-secondary)',
+          }}
+        >
+          <Compass size={13} />
+          Command Centre (Tracks · Roadmap · 3h Daily)
+        </button>
 
-        {/* Visual horizontal pipeline (md+) */}
-        <div className="hidden md:flex items-center gap-0 overflow-x-auto pb-2">
-          {research.stages.map((stage, idx) => (
-            <React.Fragment key={idx}>
-              <div
-                onClick={() => handleCycleStage(idx)}
-                className="shrink-0 cursor-pointer px-3 py-2 rounded-xl text-center transition-all select-none min-w-[100px]"
-                style={statusCSSProps(stage.status)}
-              >
-                <div className="flex items-center justify-center gap-1.5 mb-1">
-                  <span
-                    style={{
-                      width: 8,
-                      height: 8,
-                      borderRadius: '50%',
-                      display: 'inline-block',
-                      background: statusDotColor(stage.status),
-                    }}
-                  />
-                  <span style={{ color: statusLabelColor(stage.status), fontSize: 11, fontWeight: 700 }}>
-                    {statusLabel(stage.status)}
-                  </span>
-                </div>
-                <p style={{ color: 'var(--text-primary)', fontSize: 12, fontWeight: 600 }}>{stage.name}</p>
-                <p className="font-mono mt-0.5" style={{ color: 'var(--text-muted)', fontSize: 11 }}>{stage.dueDate}</p>
-              </div>
-              {idx < research.stages.length - 1 && (
-                <div className="w-6 shrink-0 flex items-center justify-center">
-                  <div
-                    style={{
-                      height: 1,
-                      width: '100%',
-                      background: research.stages[idx].status === 'completed'
-                        ? 'rgba(139,92,246,0.4)'
-                        : 'var(--border-subtle)',
-                    }}
-                  />
-                </div>
-              )}
-            </React.Fragment>
-          ))}
-        </div>
+        <button
+          onClick={() => setActiveTab('literature')}
+          className="flex items-center gap-2 px-3.5 py-2 rounded-lg text-[12px] font-semibold transition-all"
+          style={{
+            background: activeTab === 'literature' ? 'var(--cyan-dim)' : 'var(--bg-card)',
+            border: `1px solid ${activeTab === 'literature' ? 'var(--cyan)' : 'var(--border-subtle)'}`,
+            color: activeTab === 'literature' ? 'var(--cyan)' : 'var(--text-secondary)',
+          }}
+        >
+          <BookOpen size={13} />
+          15 IEEE Papers &amp; Gaps ({metrics.papersScreened}/15 · {state.gaps.length})
+        </button>
+      </div>
 
-        {/* Detailed stages list */}
-        <div className="space-y-3">
-          {research.stages.map((stage, idx) => (
-            <div
-              key={idx}
-              className="rounded-xl transition-colors"
-              style={
-                stage.status === 'completed'
-                  ? { border: '1px solid rgba(139,92,246,0.3)', background: 'rgba(139,92,246,0.04)' }
-                  : stage.status === 'in-progress'
-                  ? { border: '1px solid rgba(139,92,246,0.35)', background: 'rgba(139,92,246,0.08)' }
-                  : { border: '1px solid var(--border-subtle)', background: 'var(--bg-elevated)' }
-              }
-            >
-              {/* Stage header row */}
-              <div
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 cursor-pointer select-none"
-                onClick={() => editingStageIdx !== idx && handleCycleStage(idx)}
-              >
-                <div className="flex items-center gap-3">
-                  <span
-                    className="w-7 h-7 shrink-0 rounded-full font-mono flex items-center justify-center"
-                    style={{ background: 'rgba(139,92,246,0.15)', color: 'rgba(196,181,253,1)', fontSize: 11, fontWeight: 700 }}
-                  >
-                    {idx + 1}
-                  </span>
-                  <div>
-                    <h4 style={{ color: 'var(--text-primary)', fontSize: 14, fontWeight: 600 }}>{stage.name}</h4>
-                    {!editingStageIdx && stage.notes && (
-                      <p className="leading-relaxed mt-0.5" style={{ color: 'var(--text-muted)', fontSize: 12 }}>{stage.notes}</p>
-                    )}
+      {/* ══════════════════════════════════════════════════════════════════ */}
+      {/* TAB 1: COMMAND CENTRE                                              */}
+      {/* ══════════════════════════════════════════════════════════════════ */}
+      {activeTab === 'command' && (
+        <div className="space-y-4">
+          {/* ── Row 1: This Week's Targets + Daily 3-Hour Progress Tracker ─ */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            {/* Active Week Command Focus (5 cols) */}
+            {metrics.activeWeek && (
+              <div className="lg:col-span-5 jarvis-card p-4 flex flex-col justify-between gap-3">
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Target size={14} style={{ color: 'var(--cyan)' }} />
+                      <span
+                        className="font-bold text-[14px]"
+                        style={{ color: 'var(--text-primary)', fontFamily: "'Space Grotesk', sans-serif" }}
+                      >
+                        This Week · Week {metrics.activeWeek.weekNumber}
+                      </span>
+                    </div>
+                    <span className="font-mono text-[10px]" style={{ color: 'var(--ice)' }}>
+                      {metrics.activeWeek.startDate} – {metrics.activeWeek.endDate}
+                    </span>
+                  </div>
+
+                  <div className="space-y-1.5 text-[11px]">
+                    <div className="p-2 rounded" style={{ background: 'var(--bg-elevated)', borderLeft: '2px solid var(--violet)' }}>
+                      <span className="font-mono uppercase text-[9px] block" style={{ color: 'var(--violet)' }}>
+                        Research This Week (Track A · 1h/day)
+                      </span>
+                      <span style={{ color: 'var(--text-primary)' }}>{metrics.activeWeek.researchTarget}</span>
+                    </div>
+                    <div className="p-2 rounded" style={{ background: 'var(--bg-elevated)', borderLeft: '2px solid var(--cyan)' }}>
+                      <span className="font-mono uppercase text-[9px] block" style={{ color: 'var(--cyan)' }}>
+                        Learn This Week (Track B · 1h/day)
+                      </span>
+                      <span style={{ color: 'var(--text-primary)' }}>{metrics.activeWeek.learningTarget}</span>
+                    </div>
+                    <div className="p-2 rounded" style={{ background: 'var(--bg-elevated)', borderLeft: '2px solid var(--teal)' }}>
+                      <span className="font-mono uppercase text-[9px] block" style={{ color: 'var(--teal)' }}>
+                        Build This Week (Track C · 1h/day)
+                      </span>
+                      <span style={{ color: 'var(--text-primary)' }}>{metrics.activeWeek.buildingTarget}</span>
+                    </div>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 self-end sm:self-auto shrink-0" onClick={e => e.stopPropagation()}>
-                  <span className="font-mono flex items-center gap-1" style={{ color: 'var(--text-muted)', fontSize: 11 }}>
-                    <Clock className="w-3.5 h-3.5" style={{ color: 'var(--violet)' }} />
-                    {stage.dueDate}
-                  </span>
-                  <span
-                    className="text-xs font-bold px-2.5 py-1 rounded-md"
-                    style={statusCSSProps(stage.status)}
-                  >
-                    {statusLabel(stage.status)}
+                <div className="flex items-center justify-between pt-2" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+                  <span className="font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    Week progress: <strong style={{ color: 'var(--cyan)' }}>{metrics.activeWeekDone}/{metrics.activeWeekTotal} ({metrics.activeWeekPct}%)</strong>
                   </span>
                   <button
-                    onClick={() =>
-                      editingStageIdx === idx ? setEditingStageIdx(null) : handleOpenStageEdit(idx)
-                    }
-                    className="p-1.5 rounded-lg transition-colors"
-                    style={{ background: 'var(--bg-elevated)', color: 'var(--text-muted)' }}
-                    title="Edit stage notes & due date"
+                    onClick={() => setSelectedWeekNum(metrics.activeWeek.weekNumber)}
+                    className="btn btn-primary"
+                    style={{ fontSize: 11, padding: '5px 10px' }}
                   >
-                    <Edit3 className="w-3.5 h-3.5" />
+                    Open Week {metrics.activeWeek.weekNumber} Tasks
                   </button>
                 </div>
               </div>
+            )}
 
-              {/* Inline stage editor */}
-              {editingStageIdx === idx && (
-                <div className="px-4 pb-4 space-y-3 pt-3" style={{ borderTop: '1px solid var(--border-subtle)' }}>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-mono mb-1" style={{ color: 'var(--text-muted)' }}>Due Date</label>
-                      <input
-                        type="date"
-                        value={stageDraft.dueDate}
-                        onChange={e => setStageDraft(d => ({ ...d, dueDate: e.target.value }))}
-                        style={inputStyle}
-                        onClick={e => e.stopPropagation()}
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-mono mb-1" style={{ color: 'var(--text-muted)' }}>Status</label>
+            {/* Section 5: Daily Three-Hour Progress Tracker (7 cols) */}
+            <div className="lg:col-span-7 jarvis-card p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Clock size={14} style={{ color: 'var(--teal)' }} />
+                  <h2
+                    className="font-bold text-[14px]"
+                    style={{ color: 'var(--text-primary)', fontFamily: "'Space Grotesk', sans-serif" }}
+                  >
+                    Daily Three-Hour Research Tracker ({metrics.todayStr})
+                  </h2>
+                </div>
+                <span className="badge" style={{ background: 'var(--cyan-dim)', color: 'var(--cyan)', border: '1px solid var(--border-accent)' }}>
+                  Daily: {metrics.dailyCompletionPct}% ({metrics.dailyCompletedItems}/{metrics.dailyPlannedItems} tasks)
+                </span>
+              </div>
+
+              {/* Clean 3-Row Planned vs Completed Table */}
+              <div className="overflow-x-auto rounded-lg" style={{ border: '1px solid var(--border-subtle)' }}>
+                <table className="w-full text-[12px]">
+                  <thead>
+                    <tr style={{ background: 'var(--bg-elevated)', borderBottom: '1px solid var(--border)' }}>
+                      <th className="text-left px-3 py-2 font-mono text-[10px] uppercase" style={{ color: 'var(--text-muted)' }}>Track</th>
+                      <th className="text-left px-3 py-2 font-mono text-[10px] uppercase" style={{ color: 'var(--text-muted)' }}>Planned</th>
+                      <th className="text-left px-3 py-2 font-mono text-[10px] uppercase" style={{ color: 'var(--text-muted)' }}>Completed (min)</th>
+                      <th className="text-right px-3 py-2 font-mono text-[10px] uppercase" style={{ color: 'var(--text-muted)' }}>Done</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {dailyTrackRows.map(row => {
+                      const slot = metrics.todayLog[row.key];
+                      return (
+                        <tr key={row.key} style={{ borderTop: '1px solid var(--border-subtle)', background: 'var(--bg-card)' }}>
+                          <td className="px-3 py-2 font-medium" style={{ color: row.color }}>
+                            {row.label}
+                          </td>
+                          <td className="px-3 py-2 font-mono text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                            {slot.plannedMinutes} min
+                          </td>
+                          <td className="px-3 py-2">
+                            <input
+                              type="number"
+                              min={0}
+                              max={180}
+                              step={5}
+                              className="input w-20 py-1 text-[11px] font-mono"
+                              value={slot.completedMinutes}
+                              onChange={e =>
+                                updateDailyTrackSlot(row.key, {
+                                  completedMinutes: Number(e.target.value) || 0,
+                                })
+                              }
+                            />
+                          </td>
+                          <td className="px-3 py-2 text-right">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateDailyTrackSlot(row.key, { completed: !slot.completed })
+                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded font-mono text-[10px] font-semibold transition-all"
+                              style={{
+                                background: slot.completed ? 'var(--teal-dim)' : 'var(--bg-elevated)',
+                                color: slot.completed ? 'var(--teal)' : 'var(--text-muted)',
+                                border: `1px solid ${slot.completed ? 'var(--border-teal)' : 'var(--border)'}`,
+                              }}
+                            >
+                              {slot.completed ? <CheckCircle2 size={12} /> : <Circle size={12} />}
+                              {slot.completed ? 'Done' : 'Mark'}
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Automatic Completion Readout Strip */}
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-center">
+                {[
+                  { label: 'Daily %', val: `${metrics.dailyCompletionPct}%`, color: 'var(--teal)' },
+                  { label: 'Week %', val: `${metrics.activeWeekPct}%`, color: 'var(--cyan)' },
+                  { label: 'Track A', val: `${metrics.trackAPct}%`, color: 'var(--violet)' },
+                  { label: 'Track B', val: `${metrics.trackBPct}%`, color: 'var(--cyan)' },
+                  { label: 'Track C', val: `${metrics.trackCPct}%`, color: 'var(--teal)' },
+                  { label: 'Overall', val: `${metrics.overallPct}%`, color: 'var(--ice)' },
+                ].map(item => (
+                  <div
+                    key={item.label}
+                    className="p-1.5 rounded"
+                    style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}
+                  >
+                    <div className="font-mono font-bold text-[13px]" style={{ color: item.color }}>{item.val}</div>
+                    <div className="font-mono text-[9px] uppercase" style={{ color: 'var(--text-muted)' }}>{item.label}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* ── Row 2: SECTION 4 — THREE PARALLEL TRACKS (Most Important) ──── */}
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Layers size={15} style={{ color: 'var(--cyan)' }} />
+                <h2
+                  className="font-bold text-[15px]"
+                  style={{ color: 'var(--text-primary)', fontFamily: "'Space Grotesk', sans-serif" }}
+                >
+                  Three Parallel Six-Month Tracks (1 Hour / Day Each)
+                </h2>
+              </div>
+              <span className="text-[11px] font-mono" style={{ color: 'var(--text-muted)' }}>
+                Each track updates independently — notes stay in your notebook / VS Code
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5">
+              {/* ── TRACK A: RESEARCH PAPERS & ACADEMIC WRITING ─────────── */}
+              <div className="jarvis-card p-4 flex flex-col gap-3" style={{ borderColor: 'rgba(167,139,250,0.3)' }}>
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span className="font-mono text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--violet)' }}>
+                      Track A · 60 min/day
+                    </span>
+                    <h3 className="font-bold text-[14px]" style={{ color: 'var(--text-primary)', fontFamily: "'Space Grotesk', sans-serif" }}>
+                      Research Papers &amp; Academic Writing
+                    </h3>
+                  </div>
+                  <span className="font-mono font-bold text-[16px]" style={{ color: 'var(--violet)' }}>
+                    {metrics.trackAPct}%
+                  </span>
+                </div>
+                <div className="progress-bar-track">
+                  <div className="progress-bar-fill" style={{ width: `${metrics.trackAPct}%`, background: 'var(--violet)' }} />
+                </div>
+
+                {/* Track A Key Indicators */}
+                <div className="grid grid-cols-2 gap-1.5 text-[10px] font-mono">
+                  <div className="p-1.5 rounded" style={{ background: 'var(--bg-elevated)' }}>
+                    Registered: <strong style={{ color: 'var(--text-primary)' }}>{metrics.papersRegistered}/15</strong>
+                  </div>
+                  <div className="p-1.5 rounded" style={{ background: 'var(--bg-elevated)' }}>
+                    Screened: <strong style={{ color: 'var(--violet)' }}>{metrics.papersScreened}/15</strong>
+                  </div>
+                  <div className="p-1.5 rounded" style={{ background: 'var(--bg-elevated)' }}>
+                    Deep Analyzed: <strong style={{ color: 'var(--cyan)' }}>{metrics.papersDeepAnalyzed}</strong>
+                  </div>
+                  <div className="p-1.5 rounded truncate" style={{ background: 'var(--bg-elevated)' }}>
+                    Gap: <strong style={{ color: 'var(--amber)' }}>{gapSummary}</strong>
+                  </div>
+                  <div className="col-span-2 p-1.5 rounded flex items-center justify-between" style={{ background: 'var(--bg-elevated)' }}>
+                    <span>Writing Progress</span>
+                    <strong style={{ color: 'var(--teal)' }}>{metrics.writingPct}%</strong>
+                  </div>
+                </div>
+
+                {/* Stages List */}
+                <div className="space-y-2.5 max-h-[380px] overflow-y-auto pr-1">
+                  {(['Initial', 'Intermediate', 'Final'] as const).map(stage => {
+                    const items = state.trackA.filter(t => t.stage === stage);
+                    return (
+                      <div key={stage} className="space-y-1">
+                        <div className="font-mono text-[10px] uppercase tracking-wide" style={{ color: 'var(--violet)' }}>
+                          {stage} Stage
+                        </div>
+                        {items.map(task => (
+                          <div
+                            key={task.id}
+                            onClick={() => toggleTrackATask(task.id)}
+                            className="flex items-start gap-2 p-1.5 rounded cursor-pointer hover:opacity-90"
+                            style={{ background: 'var(--bg-elevated)' }}
+                          >
+                            <span className="mt-0.5 shrink-0" style={{ color: task.completed ? 'var(--teal)' : 'var(--text-disabled)' }}>
+                              {task.completed ? <CheckCircle2 size={13} /> : <Circle size={13} />}
+                            </span>
+                            <span
+                              className="text-[11px] leading-snug"
+                              style={{
+                                color: task.completed ? 'var(--text-muted)' : 'var(--text-primary)',
+                                textDecoration: task.completed ? 'line-through' : 'none',
+                              }}
+                            >
+                              {task.title}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* ── TRACK B: TECHNICAL LEARNING ─────────────────────────── */}
+              <div className="jarvis-card p-4 flex flex-col gap-3" style={{ borderColor: 'var(--border-accent)' }}>
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span className="font-mono text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--cyan)' }}>
+                      Track B · 60 min/day
+                    </span>
+                    <h3 className="font-bold text-[14px]" style={{ color: 'var(--text-primary)', fontFamily: "'Space Grotesk', sans-serif" }}>
+                      Technical Learning Sequence
+                    </h3>
+                  </div>
+                  <span className="font-mono font-bold text-[16px]" style={{ color: 'var(--cyan)' }}>
+                    {metrics.trackBPct}%
+                  </span>
+                </div>
+                <div className="progress-bar-track">
+                  <div className="progress-bar-fill" style={{ width: `${metrics.trackBPct}%`, background: 'var(--cyan)' }} />
+                </div>
+
+                {/* Breakdown counts */}
+                <div className="grid grid-cols-4 gap-1 text-center font-mono text-[9px]">
+                  <div className="p-1 rounded" style={{ background: 'var(--cyan-dim)', color: 'var(--cyan)' }}>
+                    Learning: {metrics.trackBLearning}
+                  </div>
+                  <div className="p-1 rounded" style={{ background: 'var(--teal-dim)', color: 'var(--teal)' }}>
+                    Done: {metrics.trackBCompleted}
+                  </div>
+                  <div className="p-1 rounded" style={{ background: 'var(--amber-dim)', color: 'var(--amber)' }}>
+                    Revision: {metrics.trackBRevision}
+                  </div>
+                  <div className="p-1 rounded" style={{ background: 'var(--bg-elevated)', color: 'var(--text-muted)' }}>
+                    Upcoming: {metrics.trackBUpcoming}
+                  </div>
+                </div>
+
+                {/* 18 Ordered Skills */}
+                <div className="space-y-1.5 max-h-[380px] overflow-y-auto pr-1">
+                  {state.trackB.map(topic => (
+                    <div
+                      key={topic.id}
+                      className="flex items-center justify-between gap-2 p-2 rounded"
+                      style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}
+                    >
+                      <div className="flex items-start gap-2 min-w-0">
+                        <span className="font-mono text-[10px] font-bold mt-0.5 shrink-0" style={{ color: 'var(--text-muted)' }}>
+                          {String(topic.order).padStart(2, '0')}
+                        </span>
+                        <span
+                          className="text-[11px] leading-snug"
+                          style={{
+                            color: topic.status === 'Completed' ? 'var(--text-muted)' : 'var(--text-primary)',
+                          }}
+                        >
+                          {topic.title}
+                        </span>
+                      </div>
                       <select
-                        value={stage.status}
-                        onChange={e => {
-                          updateResearchStage(idx, e.target.value as 'pending' | 'in-progress' | 'completed');
-                        }}
-                        style={inputStyle}
-                        onClick={e => e.stopPropagation()}
+                        className="text-[10px] font-mono rounded px-1.5 py-0.5 shrink-0 outline-none"
+                        style={trackBStyle(topic.status)}
+                        value={topic.status}
+                        onChange={e => setTrackBStatus(topic.id, e.target.value as TrackBStatus)}
                       >
-                        <option value="pending">Pending</option>
-                        <option value="in-progress">In Progress</option>
-                        <option value="completed">Completed</option>
+                        {TRACK_B_STATUSES.map(st => (
+                          <option key={st} value={st} style={{ background: 'var(--bg-modal)', color: 'var(--text-primary)' }}>
+                            {st}
+                          </option>
+                        ))}
                       </select>
                     </div>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-mono mb-1" style={{ color: 'var(--text-muted)' }}>Stage Notes</label>
-                    <textarea
-                      rows={3}
-                      value={stageDraft.notes}
-                      onChange={e => setStageDraft(d => ({ ...d, notes: e.target.value }))}
-                      placeholder="Add notes about this stage…"
-                      style={textareaStyle}
-                      onClick={e => e.stopPropagation()}
-                    />
-                  </div>
-                  <div className="flex gap-2">
-                    <button
-                      onClick={e => { e.stopPropagation(); handleSaveStageEdit(idx); }}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors"
-                      style={{ background: 'var(--violet)', color: '#fff' }}
-                    >
-                      <Check className="w-3.5 h-3.5" /> Save
-                    </button>
-                    <button
-                      onClick={e => { e.stopPropagation(); setEditingStageIdx(null); }}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors"
-                      style={{ background: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
-                    >
-                      <X className="w-3.5 h-3.5" /> Cancel
-                    </button>
-                  </div>
+                  ))}
                 </div>
-              )}
-            </div>
-          ))}
-        </div>
-      </div>
+              </div>
 
-      {/* ── Two-column grid: Lit Review + Advisor Notes ─────────────────── */}
-      <div className="grid grid-cols-1 xl:grid-cols-5 gap-6">
+              {/* ── TRACK C: PRACTICAL BUILDING & IMPLEMENTATION ───────── */}
+              <div className="jarvis-card p-4 flex flex-col gap-3" style={{ borderColor: 'var(--border-teal)' }}>
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span className="font-mono text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--teal)' }}>
+                      Track C · 60 min/day
+                    </span>
+                    <h3 className="font-bold text-[14px]" style={{ color: 'var(--text-primary)', fontFamily: "'Space Grotesk', sans-serif" }}>
+                      Practical Building &amp; Implementation
+                    </h3>
+                  </div>
+                  <span className="font-mono font-bold text-[16px]" style={{ color: 'var(--teal)' }}>
+                    {metrics.trackCPct}%
+                  </span>
+                </div>
+                <div className="progress-bar-track">
+                  <div className="progress-bar-fill" style={{ width: `${metrics.trackCPct}%`, background: 'var(--teal)' }} />
+                </div>
 
-        {/* ── Literature Review (wider) ──────────────────────────────────── */}
-        <div
-          className="xl:col-span-3 rounded-2xl p-6 sm:p-7 space-y-4"
-          style={{ border: '1px solid var(--border-subtle)', background: 'var(--bg-card)' }}
-        >
-          <div className="flex items-center justify-between gap-3">
-            <h3 className="flex items-center gap-2" style={{ color: 'var(--text-primary)', fontSize: 17, fontWeight: 700 }}>
-              <BookOpen className="w-5 h-5" style={{ color: 'var(--violet)' }} />
-              Literature Review
-            </h3>
-            <div className="flex items-center gap-2">
-              <span
-                className="font-mono"
-                style={{ fontSize: 11, color: 'var(--text-muted)', background: 'var(--bg-elevated)', padding: '2px 8px', borderRadius: 6 }}
-              >
-                {litPapers.length} papers
-              </span>
-              <button
-                onClick={() => setShowAddLit(v => !v)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors"
-                style={{ background: 'var(--violet)', color: '#fff' }}
-              >
-                {showAddLit ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-                {showAddLit ? 'Cancel' : 'Add Paper'}
-              </button>
+                <div
+                  className="px-2.5 py-1.5 rounded text-[10px] font-mono"
+                  style={{ background: 'var(--bg-elevated)', color: 'var(--ice)', border: '1px solid var(--border-subtle)' }}
+                >
+                  Uses existing suitable crop datasets (no physical drone build required). Linked to Track B prerequisites.
+                </div>
+
+                <div className="space-y-2.5 max-h-[380px] overflow-y-auto pr-1">
+                  {TRACK_C_GROUPS.map(group => {
+                    const tasks = state.trackC.filter(t => t.group === group);
+                    return (
+                      <div key={group} className="space-y-1">
+                        <div className="font-mono text-[10px] uppercase tracking-wide flex items-center gap-1" style={{ color: 'var(--teal)' }}>
+                          <Code2 size={10} /> {group}
+                        </div>
+                        {tasks.map(task => {
+                          const prereq = task.prereqTrackBId ? trackBById.get(task.prereqTrackBId) : undefined;
+                          const prereqReady =
+                            !prereq ||
+                            prereq.status === 'Completed' ||
+                            prereq.status === 'Currently learning';
+                          return (
+                            <div
+                              key={task.id}
+                              onClick={() => toggleTrackCTask(task.id)}
+                              className="flex items-start justify-between gap-2 p-1.5 rounded cursor-pointer hover:opacity-90"
+                              style={{ background: 'var(--bg-elevated)' }}
+                            >
+                              <div className="flex items-start gap-2 min-w-0">
+                                <span className="mt-0.5 shrink-0" style={{ color: task.completed ? 'var(--teal)' : 'var(--text-disabled)' }}>
+                                  {task.completed ? <CheckCircle2 size={13} /> : <Circle size={13} />}
+                                </span>
+                                <span
+                                  className="text-[11px] leading-snug"
+                                  style={{
+                                    color: task.completed ? 'var(--text-muted)' : 'var(--text-primary)',
+                                    textDecoration: task.completed ? 'line-through' : 'none',
+                                  }}
+                                >
+                                  {task.title}
+                                </span>
+                              </div>
+                              {prereq && !task.completed && (
+                                <span
+                                  className="font-mono text-[9px] px-1.5 py-0.5 rounded shrink-0"
+                                  style={{
+                                    background: prereqReady ? 'var(--teal-dim)' : 'var(--bg-card)',
+                                    color: prereqReady ? 'var(--teal)' : 'var(--text-disabled)',
+                                  }}
+                                  title={`Linked Track B prerequisite: ${prereq.title} (${prereq.status})`}
+                                >
+                                  B#{prereq.order}
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           </div>
 
-          {/* Add paper form */}
-          {showAddLit && (
-            <form
-              onSubmit={handleAddLitPaper}
-              className="space-y-3"
-              style={{ background: 'var(--bg-elevated)', border: '1px solid rgba(139,92,246,0.25)', borderRadius: 12, padding: 16 }}
-            >
-              <p className="font-mono uppercase tracking-wide" style={{ color: 'rgba(196,181,253,1)', fontSize: 11, fontWeight: 700 }}>
-                Add Reference Paper
-              </p>
-              <input
-                type="text"
-                required
-                value={litDraft.title}
-                onChange={e => setLitDraft(d => ({ ...d, title: e.target.value }))}
-                style={inputStyle}
-                placeholder="Paper title *"
-              />
-              <div className="grid grid-cols-2 gap-3">
-                <input
-                  type="text"
-                  value={litDraft.authors}
-                  onChange={e => setLitDraft(d => ({ ...d, authors: e.target.value }))}
-                  style={inputStyle}
-                  placeholder="Author(s)"
-                />
-                <input
-                  type="text"
-                  value={litDraft.year}
-                  onChange={e => setLitDraft(d => ({ ...d, year: e.target.value }))}
-                  style={inputStyle}
-                  placeholder="Year (e.g. 2024)"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <select
-                  value={litDraft.relevance}
-                  onChange={e => setLitDraft(d => ({ ...d, relevance: e.target.value as Relevance }))}
-                  style={inputStyle}
+          {/* ── Row 3: SECTION 3 — SIX-MONTH VISUAL ROADMAP ──────────────── */}
+          <div className="jarvis-card p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Calendar size={15} style={{ color: 'var(--cyan)' }} />
+                <h2
+                  className="font-bold text-[15px]"
+                  style={{ color: 'var(--text-primary)', fontFamily: "'Space Grotesk', sans-serif" }}
                 >
-                  <option value="High">High Relevance</option>
-                  <option value="Medium">Medium Relevance</option>
-                  <option value="Low">Low Relevance</option>
-                </select>
-                <input
-                  type="text"
-                  value={litDraft.notes}
-                  onChange={e => setLitDraft(d => ({ ...d, notes: e.target.value }))}
-                  style={inputStyle}
-                  placeholder="Notes / key takeaway"
-                />
+                  Six-Month Research Roadmap ({state.meta.startDate} → {state.meta.deadlineDate})
+                </h2>
               </div>
-              <button
-                type="submit"
-                className="w-full flex items-center justify-center gap-2 py-2 rounded-lg text-sm font-bold transition-colors"
-                style={{ background: 'var(--violet)', color: '#fff' }}
-              >
-                <Plus className="w-4 h-4" /> Add to List
-              </button>
-            </form>
-          )}
-
-          {/* Papers table */}
-          {litPapers.length === 0 ? (
-            <div className="text-center py-10" style={{ color: 'var(--text-muted)', fontSize: 13 }}>
-              <BookOpen className="w-8 h-8 mx-auto mb-2 opacity-30" />
-              No reference papers added yet. Click "Add Paper" to start.
+              <span className="text-[11px] font-mono" style={{ color: 'var(--text-muted)' }}>
+                Click any month to edit milestones, dates or carry unfinished tasks forward
+              </span>
             </div>
-          ) : (
-            <div style={{ border: '1px solid var(--border-subtle)', borderRadius: 12, overflow: 'hidden' }}>
-              <table className="w-full text-xs sm:text-sm">
-                <thead>
-                  <tr style={{ background: 'var(--bg-elevated)' }}>
-                    <th className="text-left px-3 py-2.5 font-semibold" style={{ color: 'var(--text-muted)', fontSize: 11 }}>Title</th>
-                    <th className="text-left px-3 py-2.5 font-semibold hidden sm:table-cell" style={{ color: 'var(--text-muted)', fontSize: 11 }}>Authors</th>
-                    <th className="text-left px-3 py-2.5 font-semibold hidden md:table-cell" style={{ color: 'var(--text-muted)', fontSize: 11 }}>Year</th>
-                    <th className="text-left px-3 py-2.5 font-semibold hidden lg:table-cell" style={{ color: 'var(--text-muted)', fontSize: 11 }}>Notes</th>
-                    <th className="text-left px-3 py-2.5 font-semibold" style={{ color: 'var(--text-muted)', fontSize: 11 }}>Relevance</th>
-                    <th className="px-3 py-2.5" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {litPapers.map(paper => (
-                    <tr
-                      key={paper.id}
-                      className="transition-colors group"
-                      style={{ borderTop: '1px solid var(--border-subtle)' }}
-                    >
-                      <td className="px-3 py-3 font-medium leading-snug max-w-[180px]" style={{ color: 'var(--text-primary)', fontSize: 13 }}>
-                        <span className="line-clamp-2">{paper.title}</span>
-                      </td>
-                      <td className="px-3 py-3 hidden sm:table-cell" style={{ color: 'var(--text-muted)', fontSize: 12 }}>
-                        {paper.authors || '—'}
-                      </td>
-                      <td className="px-3 py-3 hidden md:table-cell font-mono" style={{ color: 'var(--text-muted)', fontSize: 12 }}>
-                        {paper.year || '—'}
-                      </td>
-                      <td className="px-3 py-3 hidden lg:table-cell max-w-[160px]" style={{ color: 'var(--text-muted)', fontSize: 12 }}>
-                        <span className="line-clamp-2">{paper.notes || '—'}</span>
-                      </td>
-                      <td className="px-3 py-3">
-                        <span
-                          className="inline-block px-2 py-0.5 rounded-md text-xs font-bold"
-                          style={relevanceCSSProps(paper.relevance)}
-                        >
-                          {paper.relevance}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {state.months.map(month => {
+                const ms = monthStatusStyle(month.status);
+                const done = month.milestones.filter(x => x.completed).length;
+                const total = month.milestones.length;
+                const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+
+                return (
+                  <div
+                    key={month.id}
+                    onClick={() => setSelectedMonthId(month.id)}
+                    className="p-3.5 rounded-lg cursor-pointer transition-all hover:opacity-95 flex flex-col justify-between gap-2.5"
+                    style={{
+                      background: 'var(--bg-elevated)',
+                      border: `1px solid ${month.status === 'active' ? 'var(--cyan)' : month.status === 'completed' ? 'var(--border-teal)' : 'var(--border-subtle)'}`,
+                    }}
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-[10px] font-bold" style={{ color: ms.color }}>
+                          {month.startDate} → {month.endDate}
                         </span>
-                      </td>
-                      <td className="px-3 py-3">
-                        <button
-                          onClick={() => handleDeleteLitPaper(paper.id)}
-                          className="opacity-0 group-hover:opacity-100 p-1 rounded-md transition-all"
-                          style={{ color: 'var(--text-muted)' }}
-                          title="Delete paper"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+                        <span className="badge text-[9px]" style={{ background: ms.bg, color: ms.color, border: `1px solid ${ms.border}` }}>
+                          {ms.label}
+                        </span>
+                      </div>
 
-        {/* ── Advisor Meeting Notes ──────────────────────────────────────── */}
-        <div
-          className="xl:col-span-2 rounded-2xl p-6 sm:p-7 space-y-4"
-          style={{ border: '1px solid var(--border-subtle)', background: 'var(--bg-card)' }}
-        >
-          <h3 className="flex items-center gap-2" style={{ color: 'var(--text-primary)', fontSize: 17, fontWeight: 700 }}>
-            <MessageSquare className="w-5 h-5" style={{ color: 'var(--violet)' }} />
-            Supervisor Meeting Notes
-          </h3>
-
-          {/* Add note form */}
-          <form onSubmit={handleAddNote} className="space-y-2.5">
-            <div className="flex gap-2">
-              <div className="flex-1">
-                <label className="block font-mono mb-1" style={{ color: 'var(--text-muted)', fontSize: 11 }}>Date</label>
-                <input
-                  type="date"
-                  value={newNoteDate}
-                  onChange={e => setNewNoteDate(e.target.value)}
-                  style={inputStyle}
-                />
-              </div>
-            </div>
-            <textarea
-              rows={3}
-              value={newNoteContent}
-              onChange={e => setNewNoteContent(e.target.value)}
-              placeholder="Log feedback from advisor meeting, literature findings, or action items…"
-              style={textareaStyle}
-            />
-            <button
-              type="submit"
-              className="w-full flex items-center justify-center gap-2 py-2 rounded-lg font-bold text-xs sm:text-sm transition-colors"
-              style={{ background: 'var(--violet)', color: '#fff', fontSize: 13 }}
-            >
-              <Plus className="w-4 h-4" /> Log Meeting Note
-            </button>
-          </form>
-
-          {/* Notes timeline */}
-          <div
-            className="space-y-3 pt-3 max-h-[480px] overflow-y-auto pr-1"
-            style={{ borderTop: '1px solid var(--border-subtle)' }}
-          >
-            {research.notes.length === 0 && (
-              <p className="text-center py-6" style={{ color: 'var(--text-muted)', fontSize: 13 }}>
-                No meeting notes yet. Add your first note above.
-              </p>
-            )}
-            {research.notes.map(note => (
-              <div
-                key={note.id}
-                className="relative pl-4 border-l-2 transition-colors group"
-                style={{ borderColor: 'rgba(139,92,246,0.25)' }}
-              >
-                <div
-                  style={{
-                    position: 'absolute',
-                    left: -6,
-                    top: 6,
-                    width: 12,
-                    height: 12,
-                    borderRadius: '50%',
-                    background: 'rgba(139,92,246,0.3)',
-                    border: '1px solid rgba(139,92,246,0.5)',
-                  }}
-                />
-
-                <div className="flex items-start justify-between gap-2">
-                  <span className="font-mono font-semibold" style={{ color: 'rgba(196,181,253,1)', fontSize: 11 }}>{note.date}</span>
-                  <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <button
-                      onClick={() => handleOpenNoteEdit(note.id, note.content)}
-                      className="p-1 rounded-md transition-colors"
-                      style={{ color: 'var(--text-muted)' }}
-                      title="Edit note"
-                    >
-                      <Edit3 className="w-3 h-3" />
-                    </button>
-                    <button
-                      onClick={() => handleDeleteNote(note.id)}
-                      className="p-1 rounded-md transition-colors"
-                      style={{ color: 'var(--text-muted)' }}
-                      title="Delete note"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                    </button>
-                  </div>
-                </div>
-
-                {editingNoteId === note.id ? (
-                  <div className="mt-1.5 space-y-2">
-                    <textarea
-                      rows={3}
-                      value={noteDraft}
-                      onChange={e => setNoteDraft(e.target.value)}
-                      style={textareaStyle}
-                      autoFocus
-                    />
-                    <div className="flex gap-2">
-                      <button
-                        onClick={() => handleSaveNoteEdit(note.id)}
-                        className="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold transition-colors"
-                        style={{ background: 'var(--violet)', color: '#fff' }}
+                      <h3
+                        className="font-bold text-[13px] leading-snug"
+                        style={{ color: 'var(--text-primary)', fontFamily: "'Space Grotesk', sans-serif" }}
                       >
-                        <Check className="w-3 h-3" /> Save
-                      </button>
-                      <button
-                        onClick={() => setEditingNoteId(null)}
-                        className="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors"
-                        style={{ background: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
-                      >
-                        <X className="w-3 h-3" /> Cancel
-                      </button>
+                        {month.title}
+                      </h3>
+
+                      <div className="space-y-1">
+                        {month.milestones.slice(0, 3).map(m => (
+                          <div key={m.id} className="flex items-center gap-1.5 text-[11px]" style={{ color: m.completed ? 'var(--text-muted)' : 'var(--text-secondary)' }}>
+                            <CheckCircle2 size={10} style={{ color: m.completed ? 'var(--teal)' : 'var(--text-disabled)', flexShrink: 0 }} />
+                            <span className="truncate">{m.text}</span>
+                          </div>
+                        ))}
+                        {month.milestones.length > 3 && (
+                          <div className="text-[10px] font-mono pl-4" style={{ color: 'var(--cyan)' }}>
+                            +{month.milestones.length - 3} more milestones
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="pt-2 space-y-1.5" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+                      <div className="text-[10px] line-clamp-2" style={{ color: 'var(--ice)' }}>
+                        <strong>Outcome:</strong> {month.expectedOutcome}
+                      </div>
+                      <div className="flex items-center justify-between font-mono text-[10px]">
+                        <span style={{ color: 'var(--text-muted)' }}>{done}/{total} done</span>
+                        <span style={{ color: ms.color }}>{pct}%</span>
+                      </div>
+                      <div className="progress-bar-track">
+                        <div className="progress-bar-fill" style={{ width: `${pct}%`, background: ms.color }} />
+                      </div>
                     </div>
                   </div>
-                ) : (
-                  <p className="mt-1 leading-relaxed" style={{ color: 'var(--text-secondary)', fontSize: 13, lineHeight: 1.6 }}>
-                    {note.content}
-                  </p>
-                )}
+                );
+              })}
+            </div>
+          </div>
+
+          {/* ── Row 4: SECTION 6 — COMPACT WEEKLY ROADMAP ────────────────── */}
+          <div className="jarvis-card p-4 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Cpu size={15} style={{ color: 'var(--cyan)' }} />
+                <h2
+                  className="font-bold text-[15px]"
+                  style={{ color: 'var(--text-primary)', fontFamily: "'Space Grotesk', sans-serif" }}
+                >
+                  Weekly Roadmap Breakdown ({state.weeks.length} Weeks)
+                </h2>
               </div>
-            ))}
+
+              <div className="flex flex-wrap items-center gap-1">
+                {[1, 2, 3, 4, 5, 6].map(mNum => (
+                  <button
+                    key={mNum}
+                    onClick={() => setWeekMonthFilter(mNum)}
+                    className="px-2.5 py-1 rounded text-[11px] font-mono"
+                    style={{
+                      background: weekMonthFilter === mNum ? 'var(--cyan-dim)' : 'var(--bg-elevated)',
+                      border: `1px solid ${weekMonthFilter === mNum ? 'var(--cyan)' : 'var(--border-subtle)'}`,
+                      color: weekMonthFilter === mNum ? 'var(--cyan)' : 'var(--text-secondary)',
+                    }}
+                  >
+                    M{mNum}
+                  </button>
+                ))}
+                <button
+                  onClick={() => setWeekMonthFilter('all')}
+                  className="px-2.5 py-1 rounded text-[11px] font-mono"
+                  style={{
+                    background: weekMonthFilter === 'all' ? 'var(--cyan-dim)' : 'var(--bg-elevated)',
+                    border: `1px solid ${weekMonthFilter === 'all' ? 'var(--cyan)' : 'var(--border-subtle)'}`,
+                    color: weekMonthFilter === 'all' ? 'var(--cyan)' : 'var(--text-secondary)',
+                  }}
+                >
+                  All 26
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              {visibleWeeks.map(week => {
+                const isActiveWeek = metrics.activeWeek?.weekNumber === week.weekNumber;
+                const done = week.tasks.filter(t => t.status === 'completed').length;
+                const total = week.tasks.length;
+                const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+
+                return (
+                  <div
+                    key={week.id}
+                    onClick={() => setSelectedWeekNum(week.weekNumber)}
+                    className="p-3 rounded-lg cursor-pointer transition-all hover:opacity-95 flex flex-col justify-between gap-2"
+                    style={{
+                      background: 'var(--bg-elevated)',
+                      border: `1px solid ${isActiveWeek ? 'var(--cyan)' : pct === 100 && total > 0 ? 'var(--border-teal)' : 'var(--border-subtle)'}`,
+                    }}
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-mono text-[11px] font-bold" style={{ color: isActiveWeek ? 'var(--cyan)' : 'var(--text-primary)' }}>
+                          Week {week.weekNumber}
+                        </span>
+                        {isActiveWeek && (
+                          <span className="badge text-[9px]" style={{ background: 'var(--cyan-dim)', color: 'var(--cyan)' }}>
+                            ACTIVE
+                          </span>
+                        )}
+                      </div>
+                      <div className="font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                        {week.startDate} – {week.endDate}
+                      </div>
+
+                      <div className="space-y-1 text-[10px] pt-1">
+                        <div className="truncate" style={{ color: 'var(--violet)' }}>
+                          <strong>R:</strong> {week.researchTarget}
+                        </div>
+                        <div className="truncate" style={{ color: 'var(--cyan)' }}>
+                          <strong>L:</strong> {week.learningTarget}
+                        </div>
+                        <div className="truncate" style={{ color: 'var(--teal)' }}>
+                          <strong>B:</strong> {week.buildingTarget}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="pt-1.5 space-y-1">
+                      <div className="flex items-center justify-between font-mono text-[10px]">
+                        <span style={{ color: 'var(--text-muted)' }}>{done}/{total} tasks</span>
+                        <span style={{ color: pct === 100 && total > 0 ? 'var(--teal)' : 'var(--cyan)' }}>{pct}%</span>
+                      </div>
+                      <div className="progress-bar-track">
+                        <div
+                          className="progress-bar-fill"
+                          style={{ width: `${pct}%`, background: pct === 100 && total > 0 ? 'var(--teal)' : 'var(--cyan)' }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
-      </div>
+      )}
+
+      {/* ══════════════════════════════════════════════════════════════════ */}
+      {/* TAB 2: SIMPLE LITERATURE REVIEW & RESEARCH GAP TRACKER            */}
+      {/* ══════════════════════════════════════════════════════════════════ */}
+      {activeTab === 'literature' && (
+        <LiteratureGapTab
+          papers={state.papers}
+          papersScreened={metrics.papersScreened}
+          screeningPct={metrics.screeningPct}
+          gaps={state.gaps}
+          onUpdatePaper={updatePaper}
+          onClearPaper={clearPaperSlot}
+          onUpsertGap={upsertGap}
+          onDeleteGap={deleteGap}
+        />
+      )}
+
+      {/* ── Edit Project Dates & Basic Info Popup ───────────────────────── */}
+      {editProjectOpen && (
+        <div className="jarvis-modal-backdrop" onClick={() => setEditProjectOpen(false)}>
+          <div className="jarvis-modal p-5 w-full max-w-md" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="font-bold text-[15px]" style={{ color: 'var(--text-primary)', fontFamily: "'Space Grotesk', sans-serif" }}>
+                Edit Research Project Info
+              </h3>
+              <button onClick={() => setEditProjectOpen(false)} className="btn btn-ghost p-1"><X size={16} /></button>
+            </div>
+
+            <form onSubmit={handleSaveMeta} className="space-y-3">
+              <div>
+                <label className="block text-[10px] font-mono uppercase mb-1" style={{ color: 'var(--text-muted)' }}>
+                  Project Name *
+                </label>
+                <input
+                  required
+                  className="input"
+                  value={metaDraft.title}
+                  onChange={e => setMetaDraft(d => ({ ...d, title: e.target.value }))}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[10px] font-mono uppercase mb-1" style={{ color: 'var(--text-muted)' }}>
+                    Start Date (DD-MM-YYYY)
+                  </label>
+                  <input
+                    className="input font-mono"
+                    value={metaDraft.startDate}
+                    onChange={e => setMetaDraft(d => ({ ...d, startDate: e.target.value }))}
+                    placeholder="10-12-2026"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-mono uppercase mb-1" style={{ color: 'var(--text-muted)' }}>
+                    Deadline (DD-MM-YYYY)
+                  </label>
+                  <input
+                    className="input font-mono"
+                    value={metaDraft.deadlineDate}
+                    onChange={e => setMetaDraft(d => ({ ...d, deadlineDate: e.target.value }))}
+                    placeholder="10-06-2027"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[10px] font-mono uppercase mb-1" style={{ color: 'var(--text-muted)' }}>
+                    Supervisor (Optional)
+                  </label>
+                  <input
+                    className="input"
+                    value={metaDraft.supervisor}
+                    onChange={e => setMetaDraft(d => ({ ...d, supervisor: e.target.value }))}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-mono uppercase mb-1" style={{ color: 'var(--text-muted)' }}>
+                    Max Daily Hours
+                  </label>
+                  <input
+                    type="number"
+                    step={0.5}
+                    min={1}
+                    max={8}
+                    className="input font-mono"
+                    value={metaDraft.dailyMaxHours}
+                    onChange={e => setMetaDraft(d => ({ ...d, dailyMaxHours: Math.max(1, Number(e.target.value) || 3) }))}
+                  />
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2 text-[11px] cursor-pointer" style={{ color: 'var(--text-secondary)' }}>
+                <input
+                  type="checkbox"
+                  checked={recalcWeeks}
+                  onChange={e => setRecalcWeeks(e.target.checked)}
+                />
+                <span>Recalculate weekly dates from Start Date</span>
+              </label>
+
+              {metaErr && (
+                <div className="text-[11px] font-mono" style={{ color: 'var(--red)' }}>
+                  {metaErr}
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+                <button type="button" onClick={() => setEditProjectOpen(false)} className="btn btn-ghost">Cancel</button>
+                <button type="submit" className="btn btn-primary"><Check size={12} /> Save</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ── Monthly Stage Popup ─────────────────────────────────────────── */}
+      {selectedMonth && (
+        <MonthlyStageModal
+          month={selectedMonth}
+          totalMonths={state.months.length}
+          onClose={() => setSelectedMonthId(null)}
+          onUpdateMonth={updateMonth}
+          onToggleMilestone={toggleMonthMilestone}
+          onCarryUnfinished={carryUnfinishedMonthTasks}
+        />
+      )}
+
+      {/* ── Weekly Tasks Popup ──────────────────────────────────────────── */}
+      {selectedWeek && (
+        <WeeklyTasksModal
+          week={selectedWeek}
+          allWeeks={state.weeks}
+          onClose={() => setSelectedWeekNum(null)}
+          onUpdateTask={updateWeeklyTask}
+          onAddTask={addWeeklyTask}
+          onDeleteTask={deleteWeeklyTask}
+          onCarryTask={carryWeeklyTaskToWeek}
+        />
+      )}
     </div>
   );
 };

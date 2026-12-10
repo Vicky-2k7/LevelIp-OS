@@ -1,6 +1,13 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useRoadmap } from '../../context/RoadmapContext';
 import { useFocus } from '../../context/FocusContext';
+import { RESEARCH_SYNC_EVENT } from '../research/researchData';
+import {
+  collectUnifiedScheduledTasks,
+  computeDailyExecutionStats,
+  getTodayLocalISO,
+  WeeklyTrendPoint,
+} from '../../utils/taskAnalytics';
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
   PieChart, Pie, Cell,
@@ -386,71 +393,93 @@ const HabitConsistencyPanel: React.FC = () => {
 
 // ─── Analytics B: Daily Task Execution ────────────────────────────────────────
 
+const TaskExecutionTooltip: React.FC<{
+  active?: boolean;
+  payload?: { payload?: WeeklyTrendPoint }[];
+}> = ({ active, payload }) => {
+  if (!active || !payload || !payload[0]?.payload) return null;
+  const pt = payload[0].payload;
+  return (
+    <div
+      style={{
+        ...tooltipStyle,
+        border: '1px solid var(--border)',
+        padding: '8px 10px',
+      }}
+    >
+      <div className="font-mono font-bold text-[11px]" style={{ color: 'var(--cyan)' }}>
+        {pt.day} · {pt.dateDisplay}
+      </div>
+      {pt.planned === 0 ? (
+        <div className="text-[11px] mt-1" style={{ color: 'var(--text-muted)' }}>
+          No tasks planned
+        </div>
+      ) : (
+        <div className="text-[11px] mt-1 space-y-0.5 font-mono">
+          <div style={{ color: 'var(--text-primary)' }}>
+            Completed: <strong>{pt.done} / {pt.planned}</strong>
+          </div>
+          <div style={{ color: pt.pct === 100 ? 'var(--teal)' : 'var(--accent)' }}>
+            Completion: <strong>{pt.pct}%</strong>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
 const TaskExecutionPanel: React.FC = () => {
-  const { dailyTasks } = useRoadmap();
-  const today = getISTDateStr();
-  const last7 = getLast7Days();
-  const last30 = getLast30Days();
+  const { dailyTasks, months, careerTracks, dsaProblems, calendarEvents } = useRoadmap();
+  const [researchTick, setResearchTick] = useState(0);
 
-  // Filter out deleted (cancelled/skipped) tasks from "failed" count
-  const activeTasks = (date: string) =>
-    dailyTasks.filter(t => t.date === date && t.status !== 'cancelled' && t.status !== 'skipped');
-
-  const todayTasks = activeTasks(today);
-  const todayDone = todayTasks.filter(t => t.completed).length;
-  const todayIncomplete = todayTasks.length - todayDone;
-  const todayPct = todayTasks.length > 0 ? Math.round((todayDone / todayTasks.length) * 100) : 0;
-
-  // Weekly trend
-  const weeklyData = last7.map(d => {
-    const tasks = activeTasks(d);
-    const done = tasks.filter(t => t.completed).length;
-    const pct = tasks.length > 0 ? Math.round((done / tasks.length) * 100) : 0;
-    return {
-      day: new Date(d + 'T00:00').toLocaleDateString('en-US', { weekday: 'short' }),
-      date: d,
-      done,
-      planned: tasks.length,
-      pct,
+  useEffect(() => {
+    const bump = () => setResearchTick(v => v + 1);
+    window.addEventListener(RESEARCH_SYNC_EVENT, bump);
+    window.addEventListener('storage', bump);
+    return () => {
+      window.removeEventListener(RESEARCH_SYNC_EVENT, bump);
+      window.removeEventListener('storage', bump);
     };
-  });
+  }, []);
 
-  // Days with 100% completion in last 30
-  const perfectDays = last30.filter(d => {
-    const tasks = activeTasks(d);
-    return tasks.length > 0 && tasks.every(t => t.completed);
-  }).length;
+  const stats = useMemo(() => {
+    void researchTick;
+    const todayISO = getTodayLocalISO();
+    const unified = collectUnifiedScheduledTasks({
+      dailyTasks,
+      months,
+      careerTracks,
+      dsaProblems,
+      calendarEvents,
+    });
+    return computeDailyExecutionStats(unified, todayISO);
+  }, [dailyTasks, months, careerTracks, dsaProblems, calendarEvents, researchTick]);
 
-  // Average daily completion
-  const daysWithTasks = last30.filter(d => activeTasks(d).length > 0);
-  const avgPct = daysWithTasks.length > 0
-    ? Math.round(daysWithTasks.reduce((acc, d) => {
-        const tasks = activeTasks(d);
-        return acc + (tasks.filter(t => t.completed).length / tasks.length) * 100;
-      }, 0) / daysWithTasks.length)
-    : 0;
-
-  // Carried forward (incomplete from previous days)
-  const carriedForward = dailyTasks.filter(t => {
-    return !t.completed && t.date < today && t.status !== 'cancelled' && t.status !== 'skipped';
-  }).length;
+  const badgeColor =
+    stats.todayPlanned === 0
+      ? 'var(--text-muted)'
+      : stats.todayPct >= 80
+      ? 'var(--teal)'
+      : stats.todayPct >= 50
+      ? 'var(--warn)'
+      : 'var(--red)';
 
   return (
     <div className="jarvis-card p-4" style={cardStyle}>
       <SectionHeader
         icon={<CheckSquare size={15} style={{ color: 'var(--accent)' }} />}
         title="Daily Task Execution"
-        subtitle="Completion = completed planned tasks ÷ total planned tasks × 100"
-        badge={`${todayPct}% today`}
-        badgeColor={todayPct >= 80 ? 'var(--accent)' : todayPct >= 50 ? 'var(--warn)' : 'var(--red)'}
+        subtitle={`Unified across Daily, Research, Career, Weekly, DSA & Projects · ${stats.todayDisplay}`}
+        badge={stats.todayPlanned > 0 ? `${stats.todayPct}% today` : '0 planned today'}
+        badgeColor={badgeColor}
       />
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
-          { label: "Today Planned", value: todayTasks.length, sub: `${todayDone} done`, color: 'var(--text-primary)' },
-          { label: "Incomplete", value: todayIncomplete, sub: 'today', color: todayIncomplete > 0 ? 'var(--warn)' : 'var(--accent)' },
-          { label: "Carried Fwd", value: carriedForward, sub: 'from past days', color: carriedForward > 0 ? 'var(--warn)' : 'var(--text-muted)' },
-          { label: "Perfect Days", value: `${perfectDays}`, sub: 'last 30 days', color: 'var(--accent)' },
+          { label: 'Today Planned', value: stats.todayPlanned, sub: `${stats.todayDone} done`, color: 'var(--text-primary)' },
+          { label: 'Incomplete', value: stats.todayIncomplete, sub: 'today', color: stats.todayIncomplete > 0 ? 'var(--warn)' : 'var(--accent)' },
+          { label: 'Carried Fwd', value: stats.carriedForwardCount, sub: 'overdue past days', color: stats.carriedForwardCount > 0 ? 'var(--warn)' : 'var(--text-muted)' },
+          { label: 'Perfect Days', value: `${stats.perfectDays30d}`, sub: 'last 30 days', color: 'var(--accent)' },
         ].map(s => (
           <div key={s.label} className="rounded-lg p-3 text-center" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
             <div className="jarvis-stat-value" style={{ color: s.color }}>{s.value}</div>
@@ -462,24 +491,59 @@ const TaskExecutionPanel: React.FC = () => {
 
       {/* 7-day trend line chart */}
       <div>
-        <div className="text-[10px] mb-2" style={{ color: 'var(--text-muted)' }}>7-day completion % trend</div>
-        <div className="h-28 w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={weeklyData} margin={{ top: 4, right: 8, left: -28, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
-              <XAxis dataKey="day" tick={{ fill: 'var(--text-secondary)', fontSize: 10 }} />
-              <YAxis tick={{ fill: 'var(--text-muted)', fontSize: 10 }} domain={[0, 100]} unit="%" />
-              <Tooltip contentStyle={tooltipStyle} formatter={(v: any) => [`${v}%`, 'Completion']} />
-              <Line type="monotone" dataKey="pct" stroke="var(--accent)" strokeWidth={2} dot={{ r: 3, fill: 'var(--accent)' }} />
-            </LineChart>
-          </ResponsiveContainer>
+        <div className="flex items-center justify-between text-[10px] mb-2" style={{ color: 'var(--text-muted)' }}>
+          <span>7-day completion % trend ({stats.weeklyTrend[0]?.dateDisplay} – {stats.todayDisplay})</span>
+          <span>Gaps = no tasks planned</span>
         </div>
+
+        {!stats.has7DayData ? (
+          <div
+            className="h-28 w-full rounded-lg flex flex-col items-center justify-center text-center px-4"
+            style={{ background: 'var(--bg-elevated)', border: '1px dashed var(--border)' }}
+          >
+            <span className="text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+              No scheduled tasks recorded in the last 7 days
+            </span>
+            <span className="text-[10px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+              Schedule or complete tasks in Daily Tracker or connected roadmaps to view your trend.
+            </span>
+          </div>
+        ) : (
+          <div className="h-32 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={stats.weeklyTrend} margin={{ top: 6, right: 10, left: -24, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
+                <XAxis dataKey="day" tick={{ fill: 'var(--text-secondary)', fontSize: 10 }} />
+                <YAxis
+                  tick={{ fill: 'var(--text-muted)', fontSize: 10 }}
+                  domain={[0, 100]}
+                  ticks={[0, 25, 50, 75, 100]}
+                  unit="%"
+                />
+                <Tooltip content={<TaskExecutionTooltip />} />
+                <Line
+                  type="monotone"
+                  dataKey="pct"
+                  connectNulls={false}
+                  stroke="var(--accent)"
+                  strokeWidth={2}
+                  dot={{ r: 4, fill: 'var(--accent)', stroke: 'var(--bg-card)', strokeWidth: 1.5 }}
+                  activeDot={{ r: 6, fill: 'var(--ice)', stroke: 'var(--cyan)', strokeWidth: 2 }}
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        )}
       </div>
 
       <div className="space-y-1">
-        <StatRow label="Average daily completion (30d)" value={`${avgPct}%`} color={avgPct >= 70 ? 'var(--accent)' : 'var(--warn)'} />
-        <StatRow label="Days with tasks this month" value={daysWithTasks.length} />
-        <StatRow label="Tasks planned today" value={`${todayDone} / ${todayTasks.length}`} />
+        <StatRow
+          label="Average daily completion (30d)"
+          value={`${stats.avgDailyCompletion30d}% (${stats.eligibleDays30d}d w/ tasks)`}
+          color={stats.eligibleDays30d === 0 ? 'var(--text-muted)' : stats.avgDailyCompletion30d >= 70 ? 'var(--accent)' : 'var(--warn)'}
+        />
+        <StatRow label="Days with tasks this month" value={stats.daysWithTasksThisMonth} />
+        <StatRow label="Tasks planned today" value={`${stats.todayDone} / ${stats.todayPlanned}`} />
       </div>
     </div>
   );

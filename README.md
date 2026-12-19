@@ -2,9 +2,15 @@
 
 > *"Learn one skill. Build something real. Become employable. Specialize with purpose."*
 
-**LEVELUP** is a complete personal career-management and career operating system built from scratch for a second-year BTech Computer Science Engineering student specializing in Artificial Intelligence and Machine Learning (AI/ML).
+**LEVELUP** is a complete personal career-management and career operating system for a second-year BTech Computer Science Engineering student specializing in Artificial Intelligence and Machine Learning (AI/ML).
 
 ---
+
+## Project scope and development
+
+The main problem is scheduling. When a task moves, the planner needs to preserve dependencies, update dates and recalculate progress. The initial study plan and research milestones are editable planning records. A topic in the plan describes a learning goal, and a research milestone records planned work.
+
+AI-assisted development included the React and TypeScript interface, Tailwind styling and Recharts views. The scheduling logic, data structures and JSON persistence can be reviewed separately from those interface tools.
 
 ## 🎯 Architecture & Design Highlights
 
@@ -65,7 +71,7 @@ npm install
 ```powershell
 npm run dev
 ```
-Open your browser at `http://localhost:5173` (or the port shown in your terminal).
+Use the local address printed by the development server.
 
 ### 4. Build for Production
 ```powershell
